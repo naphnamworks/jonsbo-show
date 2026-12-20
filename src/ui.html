@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NAPH-AIOshow — Control Panel</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #131823;
+      --card2: #0f131c;
+      --border: #232b3b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-fg: #082f49;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      padding: 24px 16px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #082f49; font-weight: 800; font-family: ui-monospace, monospace;
+      display: flex; align-items: center; justify-content: center; font-size: 15px;
+    }
+    .title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--card); border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+    .grid { display: grid; grid-template-columns: 330px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px;
+    }
+    .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .stage {
+      margin-top: 14px; background: var(--card2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 22px 12px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+    }
+    @keyframes spinRing { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .rgb-ring-spin { animation: spinRing 8s linear infinite; transform-origin: center; }
+    .seg-on { fill: #f8fafc; filter: drop-shadow(0 0 4px rgba(186, 230, 253, 0.85)); }
+    .seg-off { fill: rgba(255,255,255,0.06); }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .hw-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 560px) { .hw-grid { grid-template-columns: 1fr; } }
+    .mini-box {
+      background: var(--card2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 12px; min-width: 0;
+    }
+    .mini-label { font-size: 11px; color: var(--muted); }
+    .mini-val { font-size: 13px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mini-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    @media (max-width: 560px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+    .metric-num { font-size: 20px; font-weight: 700; margin-top: 3px; color: #f8fafc; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 12px 0; border-top: 1px solid var(--border);
+    }
+    .row-title { font-weight: 500; font-size: 14px; }
+    .row-desc { font-size: 12px; color: var(--muted); }
+    .seg-ctrl {
+      display: inline-flex; background: var(--card2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 3px; gap: 2px; flex-shrink: 0;
+    }
+    .seg-btn {
+      border: 0; background: transparent; color: var(--muted); font-weight: 600;
+      font-size: 12px; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--primary); color: var(--primary-fg); }
+    select {
+      background: var(--card2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+    .actions {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .btn {
+      border: 1px solid var(--border); background: var(--card2); color: var(--text);
+      padding: 7px 14px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--primary); }
+    .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    .btn.primary:hover { opacity: 0.92; }
+    .toast {
+      margin-top: 12px; padding: 9px 12px; border-radius: 9px; font-size: 12px;
+      background: var(--card2); border: 1px solid var(--border); color: var(--primary);
+      display: none;
+    }
+    .toast.err { color: #fca5a5; border-color: #7f1d1d; }
+    .footer { text-align: center; font-size: 12px; color: var(--muted); }
+    .footer a { color: var(--primary); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">°C</div>
+        <div>
+          <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.0.0</span></div>
+          <div class="sub">Windows Service siêu nhẹ bằng Rust · Tự nhận diện AMD/Intel &amp; Jonsbo HID</div>
+        </div>
+      </div>
+      <div id="statusPill" class="pill"><span class="dot warn"></span><span>Đang kết nối...</span></div>
+    </header>
+
+    <div class="grid">
+      <!-- Live Hardware Preview -->
+      <section class="card">
+        <h2>Hiển thị trực tiếp</h2>
+        <div class="sub">Đồng bộ thời gian thực từ Service đang chạy ngầm</div>
+        <div class="stage">
+          <svg viewBox="0 0 240 240" width="210" height="210" aria-label="NAPH-AIOshow Display">
+            <defs>
+              <linearGradient id="rgbGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="33%" stop-color="#a855f7" />
+                <stop offset="66%" stop-color="#ec4899" />
+                <stop offset="100%" stop-color="#22c55e" />
+              </linearGradient>
+              <radialGradient id="blockFace" cx="50%" cy="45%" r="55%">
+                <stop offset="0%" stop-color="#1e2430" />
+                <stop offset="100%" stop-color="#090b10" />
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="120" r="112" fill="#111318" stroke="#2a2f3a" stroke-width="3" />
+            <g class="rgb-ring-spin">
+              <circle cx="120" cy="120" r="102" fill="none" stroke="url(#rgbGrad)" stroke-width="4.5" opacity="0.95" />
+              <circle cx="120" cy="120" r="93" fill="none" stroke="url(#rgbGrad)" stroke-width="2.5" opacity="0.6" />
+              <circle cx="120" cy="120" r="86" fill="none" stroke="url(#rgbGrad)" stroke-width="1.5" opacity="0.35" />
+            </g>
+            <circle cx="120" cy="120" r="78" fill="url(#blockFace)" stroke="#232834" stroke-width="1.5" />
+            <text x="120" y="75" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="600" letter-spacing="2.5">CPU</text>
+            <g id="digitTens" transform="translate(69, 86) scale(0.92)"></g>
+            <g id="digitOnes" transform="translate(121, 86) scale(0.92)"></g>
+            <circle cx="174" cy="96" r="4" fill="#f8fafc" />
+            <text id="degUnit" x="174" y="118" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="600">C</text>
+            <text x="120" y="177" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="3.5">JONSBO</text>
+          </svg>
+          <div id="hidHint" class="sub mono">HID -- · 200 ms</div>
+        </div>
+      </section>
+
+      <!-- Live Telemetry & Settings -->
+      <section class="card">
+        <div class="hw-grid">
+          <div class="mini-box">
+            <div class="mini-label">Thiết bị USB HID</div>
+            <div id="hwPanel" class="mini-val">--</div>
+            <div id="hwPid" class="mini-sub mono">--</div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-label">CPU (Tự nhận diện)</div>
+            <div id="hwCpu" class="mini-val">--</div>
+            <div id="hwDriver" class="mini-sub mono">--</div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-label">Driver PawnIO</div>
+            <div id="hwPawn" class="mini-val" style="color: var(--ok);">--</div>
+            <div class="mini-sub mono">WHQL · Anti-Cheat Safe</div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="mini-box">
+            <div class="mini-label">CPU Temp</div>
+            <div id="mCpuTemp" class="metric-num mono">--</div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-label">CPU Load</div>
+            <div id="mCpuLoad" class="metric-num mono">--</div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-label">GPU Temp</div>
+            <div id="mGpuTemp" class="metric-num mono">--</div>
+          </div>
+          <div class="mini-box">
+            <div class="mini-label">RAM</div>
+            <div id="mRamLoad" class="metric-num mono">--</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <div class="row-title">Đơn vị nhiệt độ</div>
+            <div class="row-desc">Tự áp dụng ngay vào Service (không cần khởi động lại)</div>
+          </div>
+          <div class="seg-ctrl">
+            <button id="btnC" class="seg-btn active" onclick="saveConfig({unit:'C'})">°C</button>
+            <button id="btnF" class="seg-btn" onclick="saveConfig({unit:'F'})">°F</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <div class="row-title">Chế độ hiển thị OEM (2009 / 200A)</div>
+            <div class="row-desc">Dòng TH-240/360 tự bỏ qua; Ocypus/Ruituo dùng để đổi chỉ số</div>
+          </div>
+          <select id="modeSel" onchange="saveConfig({display_mode: Number(this.value)})">
+            <option value="0">0 — Mặc định (Temp / Load)</option>
+            <option value="1">1 — Công suất CPU (W)</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <div>
+            <div class="row-title">Nhịp gửi khung hình LED</div>
+            <div class="row-desc">Giữ 200 ms (5 Hz) để tránh watchdog TH-240 nháy 88°</div>
+          </div>
+          <select id="rateSel" onchange="saveConfig({interval_ms: Number(this.value)})">
+            <option value="150">150 ms (6.6 Hz)</option>
+            <option value="200">200 ms (5 Hz · Khuyên dùng)</option>
+            <option value="250">250 ms (4 Hz)</option>
+          </select>
+        </div>
+
+        <div class="actions">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn primary" onclick="sendTest(68)">Test gửi 68°</button>
+            <button class="btn" onclick="fetchStatus()">Làm mới ngay</button>
+          </div>
+          <button class="btn" onclick="shutdownUi()">Đóng UI (Service vẫn chạy)</button>
+        </div>
+
+        <div id="toast" class="toast"></div>
+      </section>
+    </div>
+
+    <div class="footer">
+      NAPH-AIOshow · Open Source · <a href="https://github.com/naphnamworks/jonsbo-show" target="_blank" rel="noreferrer">github.com/naphnamworks/jonsbo-show</a>
+    </div>
+  </div>
+
+  <script>
+    const SEG = {
+      a:'6,2 38,2 33,8 11,8', b:'40,4 42,7 39,34 35,36 33,31 35,9',
+      c:'39,40 41,43 38,70 35,73 31,67 34,45', d:'9,68 31,68 35,74 5,74',
+      e:'5,40 9,45 7,66 3,71 1,68 3,43', f:'7,4 11,9 9,31 5,36 3,33 5,7',
+      g:'8,35 34,35 37,38 34,41 8,41 5,38'
+    };
+    const DMAP = {
+      '0':['a','b','c','d','e','f'], '1':['b','c'], '2':['a','b','g','e','d'],
+      '3':['a','b','g','c','d'], '4':['f','g','b','c'], '5':['a','f','g','c','d'],
+      '6':['a','f','g','e','c','d'], '7':['a','b','c'], '8':['a','b','c','d','e','f','g'],
+      '9':['a','b','c','d','f','g'], '-':['g']
+    };
+    let curCfg = { unit: 'C', display_mode: 0, interval_ms: 200 };
+
+    function renderDigit(id, ch) {
+      const active = new Set(DMAP[ch] || []);
+      document.getElementById(id).innerHTML = Object.entries(SEG).map(([k, pts]) =>
+        `<polygon points="${pts}" class="${active.has(k) ? 'seg-on' : 'seg-off'}" />`
+      ).join('');
+    }
+
+    function showToast(msg, isErr) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast' + (isErr ? ' err' : '');
+      el.style.display = 'block';
+      clearTimeout(window._t);
+      window._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const d = await res.json();
+        if (d.version) document.getElementById('verTag').textContent = 'v' + d.version;
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        const fresh = d.updated_unix && (nowSec - d.updated_unix <= 5);
+        const pill = document.getElementById('statusPill');
+
+        if (!fresh) {
+          pill.innerHTML = '<span class="dot warn"></span><span>Service chưa chạy (hãy chạy CAI-DAT.bat)</span>';
+        } else if (d.last_error) {
+          pill.innerHTML = '<span class="dot err"></span><span>Cảnh báo: ' + d.last_error.slice(0, 48) + '</span>';
+        } else {
+          pill.innerHTML = '<span class="dot"></span><span>Service đang chạy · Ổn định</span>';
+        }
+
+        curCfg = { unit: d.unit || 'C', display_mode: d.display_mode || 0, interval_ms: d.interval_ms || 200 };
+        document.getElementById('btnC').classList.toggle('active', curCfg.unit === 'C');
+        document.getElementById('btnF').classList.toggle('active', curCfg.unit === 'F');
+        document.getElementById('modeSel').value = String(curCfg.display_mode);
+        document.getElementById('rateSel').value = String(curCfg.interval_ms);
+        document.getElementById('degUnit').textContent = curCfg.unit;
+
+        document.getElementById('hwPanel').textContent = d.panel_name || 'Chưa phát hiện';
+        document.getElementById('hwPid').textContent = (d.panel_pid || '--') + (d.panel_connected ? ' · Đã kết nối' : ' · Ngắt kết nối');
+        document.getElementById('hwCpu').textContent = d.cpu_name || '--';
+        document.getElementById('hwDriver').textContent = d.cpu_driver || '--';
+        document.getElementById('hwPawn').textContent = d.pawnio_version ? ('PawnIO ' + d.pawnio_version) : 'Chưa kết nối';
+        document.getElementById('hidHint').textContent = `HID ${d.panel_pid || '--'} · 65B @ ${curCfg.interval_ms} ms`;
+
+        if (d.cpu_temp_c !== null && d.cpu_temp_c !== undefined && fresh) {
+          const val = curCfg.unit === 'F' ? (d.cpu_temp_c * 9 / 5 + 32) : d.cpu_temp_c;
+          const n = Math.max(0, Math.min(99, Math.round(val)));
+          const s = String(n).padStart(2, '0');
+          renderDigit('digitTens', s[0]);
+          renderDigit('digitOnes', s[1]);
+          document.getElementById('mCpuTemp').textContent = val.toFixed(1) + '°' + curCfg.unit;
+        } else {
+          renderDigit('digitTens', '-');
+          renderDigit('digitOnes', '-');
+          document.getElementById('mCpuTemp').textContent = '--';
+        }
+
+        document.getElementById('mCpuLoad').textContent = fresh ? (d.cpu_load + '%') : '--';
+        document.getElementById('mRamLoad').textContent = fresh ? (d.ram_load + '%') : '--';
+        if (d.gpu_temp_c !== null && d.gpu_temp_c !== undefined && fresh) {
+          const gv = curCfg.unit === 'F' ? (d.gpu_temp_c * 9 / 5 + 32) : d.gpu_temp_c;
+          document.getElementById('mGpuTemp').textContent = Math.round(gv) + '°' + curCfg.unit;
+        } else {
+          document.getElementById('mGpuTemp').textContent = '--';
+        }
+      } catch (e) {
+        // Ignore transient poll error
+      }
+    }
+
+    async function saveConfig(patch) {
+      const next = Object.assign({}, curCfg, patch);
+      const body = `unit=${next.unit}&display_mode=${next.display_mode}&interval_ms=${next.interval_ms}`;
+      try {
+        const res = await fetch('/api/config', { method: 'POST', body });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast('Đã lưu cấu hình! Service tự áp dụng trong < 1 giây.');
+        fetchStatus();
+      } catch (e) {
+        showToast('Không lưu được cấu hình: ' + e.message, true);
+      }
+    }
+
+    async function sendTest(temp) {
+      try {
+        const res = await fetch('/api/test?temp=' + temp, { method: 'POST' });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast('Đã gửi lệnh test ' + temp + '°C xuống thiết bị HID!');
+      } catch (e) {
+        showToast('Lỗi test HID: ' + e.message, true);
+      }
+    }
+
+    async function shutdownUi() {
+      try { await fetch('/api/shutdown', { method: 'POST' }); } catch (_) {}
+      showToast('Đã đóng tiến trình UI. Anh có thể đóng tab trình duyệt này — Windows Service vẫn chạy ngầm!');
+    }
+
+    renderDigit('digitTens', '-');
+    renderDigit('digitOnes', '-');
+    fetchStatus();
+    setInterval(fetchStatus, 1000);
+  </script>
+</body>
+</html>

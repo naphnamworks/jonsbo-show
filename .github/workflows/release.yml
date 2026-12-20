@@ -1,0 +1,49 @@
+name: Build & Release NAPH-AIOshow
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package zip archive
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
+          $stage = "release-stage"
+          New-Item -ItemType Directory -Path "$stage/scripts" -Force | Out-Null
+          Copy-Item "target/release/naph-aioshow.exe" "$stage/"
+          Copy-Item "CAI-DAT.bat", "GO-CAI-DAT.bat", "MO-UI.bat", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.md" "$stage/"
+          Copy-Item "scripts/install-service.ps1", "scripts/uninstall-service.ps1" "$stage/scripts/"
+          $zipName = "NAPH-AIOshow-$ver-win64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipName -Force
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAPH-AIOshow-win64
+          path: ${{ env.ZIP_NAME }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
+          generate_release_notes: true
