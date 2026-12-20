@@ -15,6 +15,7 @@
       --primary: #38bdf8;
       --primary-fg: #082f49;
       --ok: #22c55e;
+      --ok-fg: #052e16;
       --warn: #f59e0b;
       --err: #ef4444;
     }
@@ -27,10 +28,10 @@
       line-height: 1.5;
       padding: 24px 16px;
     }
-    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
     .header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+      gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
@@ -49,7 +50,18 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
     .dot.warn { background: var(--warn); }
     .dot.err { background: var(--err); }
-    .grid { display: grid; grid-template-columns: 330px 1fr; gap: 20px; align-items: start; }
+
+    .install-banner {
+      background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(34,197,94,0.10));
+      border: 1px solid rgba(56,189,248,0.4);
+      border-radius: 16px; padding: 18px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .install-banner.hidden { display: none; }
+    .install-banner h2 { font-size: 15px; font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
+    .install-banner p { font-size: 12px; color: var(--muted); max-width: 560px; }
+
+    .grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
     @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
     .card {
       background: var(--card); border: 1px solid var(--border);
@@ -103,17 +115,21 @@
     }
     .btn {
       border: 1px solid var(--border); background: var(--card2); color: var(--text);
-      padding: 7px 14px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 8px 14px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .btn:hover { border-color: var(--primary); }
     .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
-    .btn.primary:hover { opacity: 0.92; }
+    .btn.success { background: var(--ok); color: var(--ok-fg); border-color: transparent; padding: 10px 18px; font-size: 13px; }
+    .btn.danger { color: #fca5a5; border-color: rgba(239,68,68,0.4); }
+    .btn.danger:hover { border-color: var(--err); background: rgba(239,68,68,0.1); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .toast {
       margin-top: 12px; padding: 9px 12px; border-radius: 9px; font-size: 12px;
       background: var(--card2); border: 1px solid var(--border); color: var(--primary);
       display: none;
     }
     .toast.err { color: #fca5a5; border-color: #7f1d1d; }
+    .toast.ok { color: #86efac; border-color: #14532d; }
     .footer { text-align: center; font-size: 12px; color: var(--muted); }
     .footer a { color: var(--primary); text-decoration: none; }
   </style>
@@ -125,17 +141,28 @@
         <div class="logo">°C</div>
         <div>
           <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.0.0</span></div>
-          <div class="sub">Windows Service siêu nhẹ bằng Rust · Tự nhận diện AMD/Intel &amp; Jonsbo HID</div>
+          <div class="sub">1 file duy nhất bằng Rust · Tự nhận diện AMD/Intel &amp; màn hình số Jonsbo</div>
         </div>
       </div>
-      <div id="statusPill" class="pill"><span class="dot warn"></span><span>Đang kết nối...</span></div>
+      <div id="statusPill" class="pill"><span class="dot warn"></span><span>Đang kiểm tra...</span></div>
     </header>
+
+    <!-- One-Click Setup Banner (shown automatically if service is not installed/running) -->
+    <section id="installBanner" class="install-banner hidden">
+      <div>
+        <h2>Cài đặt chạy ngầm cùng Windows (1 click duy nhất)</h2>
+        <p id="installDesc">
+          Tự động cài driver PawnIO (an toàn Riot Vanguard), đăng ký Windows Service chạy ngay lúc mở máy và tạo lối tắt Start Menu — không bao giờ hỏi bấm OK nữa.
+        </p>
+      </div>
+      <button id="installBtn" class="btn success" onclick="runInstall()">Cài đặt &amp; Tự chạy cùng Windows</button>
+    </section>
 
     <div class="grid">
       <!-- Live Hardware Preview -->
       <section class="card">
         <h2>Hiển thị trực tiếp</h2>
-        <div class="sub">Đồng bộ thời gian thực từ Service đang chạy ngầm</div>
+        <div class="sub">Đồng bộ thời gian thực từ Service nền</div>
         <div class="stage">
           <svg viewBox="0 0 240 240" width="210" height="210" aria-label="NAPH-AIOshow Display">
             <defs>
@@ -220,8 +247,8 @@
 
         <div class="row">
           <div>
-            <div class="row-title">Chế độ hiển thị OEM (2009 / 200A)</div>
-            <div class="row-desc">Dòng TH-240/360 tự bỏ qua; Ocypus/Ruituo dùng để đổi chỉ số</div>
+            <div class="row-title">Chế độ màn hình OEM (2009 / 200A)</div>
+            <div class="row-desc">Dòng TH-240/360 tự bỏ qua; Ocypus/Ruituo dùng đổi chỉ số</div>
           </div>
           <select id="modeSel" onchange="saveConfig({display_mode: Number(this.value)})">
             <option value="0">0 — Mặc định (Temp / Load)</option>
@@ -231,8 +258,8 @@
 
         <div class="row">
           <div>
-            <div class="row-title">Nhịp gửi khung hình LED</div>
-            <div class="row-desc">Giữ 200 ms (5 Hz) để tránh watchdog TH-240 nháy 88°</div>
+            <div class="row-title">Nhịp làm mới LED</div>
+            <div class="row-desc">Giữ 200 ms (5 Hz) để tránh firmware TH-240 nháy 88°</div>
           </div>
           <select id="rateSel" onchange="saveConfig({interval_ms: Number(this.value)})">
             <option value="150">150 ms (6.6 Hz)</option>
@@ -244,9 +271,12 @@
         <div class="actions">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn primary" onclick="sendTest(68)">Test gửi 68°</button>
-            <button class="btn" onclick="fetchStatus()">Làm mới ngay</button>
+            <button id="reinstallBtn" class="btn" onclick="runInstall()" style="display:none;">Cập nhật Service</button>
           </div>
-          <button class="btn" onclick="shutdownUi()">Đóng UI (Service vẫn chạy)</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="uninstallBtn" class="btn danger" onclick="runUninstall()" style="display:none;">Gỡ cài đặt</button>
+            <button class="btn" onclick="shutdownUi()">Đóng UI</button>
+          </div>
         </div>
 
         <div id="toast" class="toast"></div>
@@ -254,7 +284,7 @@
     </div>
 
     <div class="footer">
-      NAPH-AIOshow · Open Source · <a href="https://github.com/naphnamworks/jonsbo-show" target="_blank" rel="noreferrer">github.com/naphnamworks/jonsbo-show</a>
+      NAPH-AIOshow · Đóng tab này bất cứ lúc nào, Service vẫn tự chạy ngầm · <a href="https://github.com/naphnamworks/jonsbo-show" target="_blank" rel="noreferrer">GitHub</a>
     </div>
   </div>
 
@@ -272,6 +302,7 @@
       '9':['a','b','c','d','f','g'], '-':['g']
     };
     let curCfg = { unit: 'C', display_mode: 0, interval_ms: 200 };
+    let lastInstallMsg = '';
 
     function renderDigit(id, ch) {
       const active = new Set(DMAP[ch] || []);
@@ -280,13 +311,13 @@
       ).join('');
     }
 
-    function showToast(msg, isErr) {
+    function showToast(msg, kind) {
       const el = document.getElementById('toast');
       el.textContent = msg;
-      el.className = 'toast' + (isErr ? ' err' : '');
+      el.className = 'toast' + (kind ? (' ' + kind) : '');
       el.style.display = 'block';
       clearTimeout(window._t);
-      window._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+      window._t = setTimeout(() => { el.style.display = 'none'; }, 4500);
     }
 
     async function fetchStatus() {
@@ -296,15 +327,40 @@
         if (d.version) document.getElementById('verTag').textContent = 'v' + d.version;
 
         const nowSec = Math.floor(Date.now() / 1000);
-        const fresh = d.updated_unix && (nowSec - d.updated_unix <= 5);
+        const fresh = d.service_running && d.updated_unix && (nowSec - d.updated_unix <= 6);
         const pill = document.getElementById('statusPill');
 
-        if (!fresh) {
-          pill.innerHTML = '<span class="dot warn"></span><span>Service chưa chạy (hãy chạy CAI-DAT.bat)</span>';
-        } else if (d.last_error) {
-          pill.innerHTML = '<span class="dot err"></span><span>Cảnh báo: ' + d.last_error.slice(0, 48) + '</span>';
+        const banner = document.getElementById('installBanner');
+        const uninstallBtn = document.getElementById('uninstallBtn');
+        const reinstallBtn = document.getElementById('reinstallBtn');
+
+        if (d.service_running) {
+          banner.classList.add('hidden');
+          uninstallBtn.style.display = 'inline-block';
+          reinstallBtn.style.display = 'inline-block';
+          if (d.last_error) {
+            pill.innerHTML = '<span class="dot err"></span><span>Lỗi: ' + d.last_error.slice(0, 46) + '</span>';
+          } else {
+            pill.innerHTML = '<span class="dot"></span><span>Service đang chạy · Ổn định</span>';
+          }
         } else {
-          pill.innerHTML = '<span class="dot"></span><span>Service đang chạy · Ổn định</span>';
+          banner.classList.remove('hidden');
+          uninstallBtn.style.display = d.service_installed ? 'inline-block' : 'none';
+          reinstallBtn.style.display = 'none';
+          pill.innerHTML = '<span class="dot warn"></span><span>Chưa cài Service chạy ngầm</span>';
+        }
+
+        if (d.install_message && d.install_message !== lastInstallMsg) {
+          lastInstallMsg = d.install_message;
+          if (d.install_message.startsWith('PROGRESS:')) {
+            showToast(d.install_message.replace('PROGRESS:', '').trim(), '');
+          } else if (d.install_message.startsWith('OK:')) {
+            showToast(d.install_message.replace('OK:', '').trim(), 'ok');
+          } else if (d.install_message.startsWith('ERROR:')) {
+            showToast(d.install_message.replace('ERROR:', '').trim(), 'err');
+          } else if (d.install_message.startsWith('UNINSTALLED:')) {
+            showToast(d.install_message.replace('UNINSTALLED:', '').trim(), 'ok');
+          }
         }
 
         curCfg = { unit: d.unit || 'C', display_mode: d.display_mode || 0, interval_ms: d.interval_ms || 200 };
@@ -315,10 +371,10 @@
         document.getElementById('degUnit').textContent = curCfg.unit;
 
         document.getElementById('hwPanel').textContent = d.panel_name || 'Chưa phát hiện';
-        document.getElementById('hwPid').textContent = (d.panel_pid || '--') + (d.panel_connected ? ' · Đã kết nối' : ' · Ngắt kết nối');
+        document.getElementById('hwPid').textContent = (d.panel_pid || '--') + (d.panel_connected ? ' · Đã kết nối' : ' · Chưa cắm');
         document.getElementById('hwCpu').textContent = d.cpu_name || '--';
         document.getElementById('hwDriver').textContent = d.cpu_driver || '--';
-        document.getElementById('hwPawn').textContent = d.pawnio_version ? ('PawnIO ' + d.pawnio_version) : 'Chưa kết nối';
+        document.getElementById('hwPawn').textContent = d.pawnio_version || (d.pawnio_installed ? 'Đã cài' : 'Chưa cài');
         document.getElementById('hidHint').textContent = `HID ${d.panel_pid || '--'} · 65B @ ${curCfg.interval_ms} ms`;
 
         if (d.cpu_temp_c !== null && d.cpu_temp_c !== undefined && fresh) {
@@ -335,15 +391,38 @@
         }
 
         document.getElementById('mCpuLoad').textContent = fresh ? (d.cpu_load + '%') : '--';
-        document.getElementById('mRamLoad').textContent = fresh ? (d.ram_load + '%') : '--';
-        if (d.gpu_temp_c !== null && d.gpu_temp_c !== undefined && fresh) {
+        document.getElementById('mRamLoad').textContent = (d.ram_load !== undefined) ? (d.ram_load + '%') : '--';
+        if (d.gpu_temp_c !== null && d.gpu_temp_c !== undefined) {
           const gv = curCfg.unit === 'F' ? (d.gpu_temp_c * 9 / 5 + 32) : d.gpu_temp_c;
           document.getElementById('mGpuTemp').textContent = Math.round(gv) + '°' + curCfg.unit;
         } else {
           document.getElementById('mGpuTemp').textContent = '--';
         }
+      } catch (e) {}
+    }
+
+    async function runInstall() {
+      showToast('Hãy bấm Yes ở hộp thoại Windows UAC để cài đặt Service...', '');
+      try {
+        const res = await fetch('/api/install', { method: 'POST' });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast('Đang tiến hành cài đặt tự động (PawnIO + Windows Service)...', '');
       } catch (e) {
-        // Ignore transient poll error
+        showToast('Không thể cài đặt: ' + e.message, 'err');
+      }
+    }
+
+    async function runUninstall() {
+      if (!confirm('Gỡ cài đặt hoàn toàn NAPH-AIOshow và tắt Service chạy ngầm?')) return;
+      showToast('Hãy bấm Yes ở hộp thoại Windows UAC để gỡ cài đặt...', '');
+      try {
+        const res = await fetch('/api/uninstall', { method: 'POST' });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast('Đang gỡ cài đặt...', '');
+      } catch (e) {
+        showToast('Lỗi gỡ cài đặt: ' + e.message, 'err');
       }
     }
 
@@ -354,10 +433,10 @@
         const res = await fetch('/api/config', { method: 'POST', body });
         const text = await res.text();
         if (!res.ok) throw new Error(text);
-        showToast('Đã lưu cấu hình! Service tự áp dụng trong < 1 giây.');
+        showToast('Đã lưu cấu hình! Service tự áp dụng ngay.', 'ok');
         fetchStatus();
       } catch (e) {
-        showToast('Không lưu được cấu hình: ' + e.message, true);
+        showToast('Lỗi lưu cấu hình: ' + e.message, 'err');
       }
     }
 
@@ -366,15 +445,15 @@
         const res = await fetch('/api/test?temp=' + temp, { method: 'POST' });
         const text = await res.text();
         if (!res.ok) throw new Error(text);
-        showToast('Đã gửi lệnh test ' + temp + '°C xuống thiết bị HID!');
+        showToast('Đã gửi thử ' + temp + '°C xuống thiết bị USB HID!', 'ok');
       } catch (e) {
-        showToast('Lỗi test HID: ' + e.message, true);
+        showToast('Lỗi test HID: ' + e.message, 'err');
       }
     }
 
     async function shutdownUi() {
       try { await fetch('/api/shutdown', { method: 'POST' }); } catch (_) {}
-      showToast('Đã đóng tiến trình UI. Anh có thể đóng tab trình duyệt này — Windows Service vẫn chạy ngầm!');
+      showToast('Đã đóng tiến trình UI. Anh có thể đóng tab trình duyệt — Service vẫn chạy ngầm!', 'ok');
     }
 
     renderDigit('digitTens', '-');

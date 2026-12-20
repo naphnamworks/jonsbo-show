@@ -1,76 +1,52 @@
 # NAPH-AIOshow
 
-Phần mềm **Windows Service siêu nhẹ viết bằng Rust** thay thế hoàn toàn cho `JONSBO PC Monitor` (293 MB Electron) trên các dòng tản nhiệt màn hình số **Jonsbo / Ocypus / Ruituo** (`USB HID VID 5131`).
+**1 file `.exe` duy nhất (~450 KB)** viết bằng Rust thay thế cho `JONSBO PC Monitor` (293 MB Electron) trên các dòng tản nhiệt màn hình số **Jonsbo / Ocypus / Ruituo** (`USB HID VID 5131`).
 
 ---
 
-## Điểm nổi bật
+## Cách cài đặt (Chỉ 2 bước, không cần giải nén)
+
+1. Tải đúng 1 file **`NAPH-AIOshow.exe`** tại mục **[Releases](https://github.com/naphnamworks/jonsbo-show/releases)**.
+2. **Bấm đúp `NAPH-AIOshow.exe`** → trên giao diện hiện ra, bấm nút xanh **「Cài đặt & Tự chạy cùng Windows」** → bấm **Yes** (chỉ 1 lần duy nhất).
+
+Xong! App sẽ tự cài driver **PawnIO** (an toàn với Riot Vanguard), tự đăng ký **Windows Service** chạy ngầm từ lúc mở máy (không bao giờ hiện popup bấm OK nữa) và tạo biểu tượng **NAPH-AIOshow** ở Start Menu.
+
+> **Muốn đổi °C/°F hoặc gỡ cài đặt:** Mở **NAPH-AIOshow** từ Start Menu (hoặc gỡ trực tiếp trong *Windows Settings → Apps*). Đóng tab giao diện bất cứ lúc nào, Service vẫn tự chạy ngầm.
+
+---
+
+## So với phần mềm gốc
 
 | Tính năng | JONSBO PC Monitor gốc | **NAPH-AIOshow** |
 |---|---|---|
-| Dung lượng | ~293 MB (Electron + .NET) | **~350 KB** (1 file `.exe` duy nhất) |
-| RAM chạy ngầm | ~180 MB (2 tiến trình) | **~2.5 MB** |
-| Khởi động cùng Windows | Phải bấm **OK / Yes (UAC)** mỗi lần mở máy | **Windows Service tự chạy từ lúc boot, 0 popup** |
-| Tương thích Anti-Cheat | Driver cũ dễ bị chặn | Dùng **PawnIO** ký số WHQL — an toàn với **Riot Vanguard** & Defender |
-| Hỗ trợ CPU | AMD / Intel | **Tự động nhận diện AMD Ryzen (1000–9000) & Intel Core (Gen 6–15 / Ultra)** |
-| Giao diện điều khiển | Cửa sổ Electron nặng | **Control Panel nhẹ** (`MO-UI.bat`), mở lúc cần chỉnh °C/°F rồi đóng lại |
+| Tải về & cài đặt | Bộ cài ~293 MB (Electron + .NET) | **1 file duy nhất ~450 KB** |
+| RAM chạy ngầm | ~180 MB | **~2.5 MB** |
+| Hỏi bấm OK / UAC khi mở máy | Mỗi lần khởi động Windows | **0 lần** (Windows Service) |
+| Tương thích Anti-Cheat | Driver cũ dễ bị chặn | **PawnIO** ký số WHQL — an toàn với **Riot Vanguard** |
+| CPU hỗ trợ | AMD / Intel | **Tự động nhận diện AMD Ryzen (1000–9000) & Intel Core (Gen 6–15 / Ultra)** |
 
 ---
 
 ## Thiết bị tương thích (Tự nhận diện, không cần chọn model)
 
-App tự động quét USB HID và gửi đầy đủ khung 64 byte (CPU Temp, CPU %, GPU Temp/%, RAM %, Ngày/Giờ) ở nhịp **200 ms (5 Hz)** chống nháy `88°`:
-
-| VID:PID | Hãng / Dòng | Trạng thái |
+| VID:PID | Dòng thiết bị | Trạng thái |
 |---|---|---|
-| `5131:2007` | **Jonsbo Digital Display** *(TH-240, TH-360, CR-series...)* | Đã test thực tế trên **Jonsbo TH-240 Black** (Windows 11 + Ryzen 7 7700X) |
-| `5131:2009` | **Ocypus Digital Display** | Hỗ trợ theo giao thức chuẩn (cần anh em test thêm) |
-| `5131:200A` | **Ruituo Digital Display** | Hỗ trợ theo giao thức chuẩn (cần anh em test thêm) |
+| `5131:2007` | **Jonsbo Digital Display** *(TH-240, TH-360, CR-series...)* | Đã test thực tế trên **Jonsbo TH-240 Black** (Win 11 + Ryzen 7 7700X) |
+| `5131:2009` | **Ocypus Digital Display** | Hỗ trợ theo giao thức chuẩn 64-byte |
+| `5131:200A` | **Ruituo Digital Display** | Hỗ trợ theo giao thức chuẩn 64-byte |
 
-> **Lưu ý:** App dành cho dòng màn hình số USB HID sử dụng `JONSBO PC Monitor`. Không áp dụng cho màn hình LCD hiển thị ảnh/GIF cắm HDMI (như case D31/D41 Screen hay DS8).
-
----
-
-## Cài đặt nhanh (1 click)
-
-1. Tải bản `.zip` mới nhất tại mục **[Releases](https://github.com/naphnamworks/jonsbo-show/releases)** và giải nén.
-2. Bấm đúp file **`CAI-DAT.bat`** → bấm **Yes** ở hộp thoại UAC (chỉ 1 lần duy nhất lúc cài).
-   * Script sẽ tự cài driver **PawnIO** (nếu máy chưa có), copy app vào `C:\Program Files\NAPH-AIOshow\` và bật Windows Service **`NAPHAIOshow`**.
-3. Xong! Từ lần mở máy sau, màn hình tản nhiệt sẽ tự sáng và hiển thị nhiệt độ CPU ngay từ màn hình khóa Windows.
-
-### Mở bảng điều khiển (đổi °C/°F, xem thông số, test LED)
-* Mở Start Menu → tìm **`NAPH-AIOshow`** (hoặc bấm đúp `MO-UI.bat`).
-* Chỉnh xong cứ đóng tab trình duyệt, Service nền vẫn chạy ngầm siêu nhẹ.
-
-### Gỡ cài đặt
-* Bấm đúp **`GO-CAI-DAT.bat`**.
+> Lưu ý: Hỗ trợ các màn hình số USB HID dùng `JONSBO PC Monitor`; không áp dụng cho màn hình phụ LCD phát ảnh/GIF cắm HDMI (như D31/D41 Screen hay DS8).
 
 ---
 
-## Dành cho lập trình viên (Tự build từ mã nguồn)
-
-Yêu cầu: Rust toolchain (`stable-x86_64-pc-windows-msvc`).
+## Tự build từ mã nguồn
 
 ```powershell
-# Build bản release (ra file dist\naph-aioshow.exe)
-.\scripts\build.ps1
-
-# Kiểm tra thiết bị HID, CPU (AMD/Intel PawnIO) và GPU NVIDIA
-.\dist\naph-aioshow.exe --probe
-
-# Đẩy thử 1 con số bất kỳ xuống màn hình LED
-.\dist\naph-aioshow.exe --test 68
-
-# Chạy trực tiếp trên terminal (cần quyền Admin để đọc PawnIO)
-.\dist\naph-aioshow.exe --console
-
-# Mở giao diện điều khiển trực tiếp
-.\dist\naph-aioshow.exe --ui
+cargo build --release
+# File thành phẩm: target\release\NAPH-AIOshow.exe
 ```
-
----
 
 ## Giấy phép & Ghi nhận
 
-* Mã nguồn `NAPH-AIOshow`: **MIT License** (xem [LICENSE](LICENSE)).
-* Module PawnIO nhúng sẵn (`assets/AMDFamily17.bin`, `assets/IntelMSR.bin`): **LGPL-2.1-or-later** từ `namazso/PawnIO.Modules` (chi tiết trong [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+* Mã nguồn `NAPH-AIOshow`: **MIT License** ([LICENSE](LICENSE)).
+* Module PawnIO nhúng sẵn (`assets/AMDFamily17.bin`, `assets/IntelMSR.bin`): **LGPL-2.1-or-later** từ `namazso/PawnIO.Modules` ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).

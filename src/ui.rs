@@ -1,17 +1,21 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use crate::config::{status_path, AppConfig, TempUnit};
+use crate::config::{json_escape, status_path, AppConfig, TempUnit};
 use crate::hid_display::{DisplayFrame, HidPanel};
+use crate::installer::{launch_elevated, probe_service_state};
+use crate::sensors::{detect_cpu_identity, NvidiaGpuReader, SystemMetrics};
 
 static UI_HTML: &str = include_str!("ui.html");
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn run_ui_server(open_browser: bool) -> Result<()> {
     let listener =
@@ -19,24 +23,35 @@ pub fn run_ui_server(open_browser: bool) -> Result<()> {
     let port = listener.local_addr()?.port();
     let url = format!("http://127.0.0.1:{}/", port);
 
-    println!("NAPH-AIOshow Control Panel running at {}", url);
-    println!("Press Ctrl+C or click 'Đóng UI' in the page to exit (background service stays running).");
-
     if open_browser {
-        let _ = Command::new("cmd")
+        let _ = Command::new("cmd.exe")
             .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn();
     }
 
     listener.set_nonblocking(true)?;
     let stop = Arc::new(AtomicBool::new(false));
+    let mut seen_client = false;
+    let mut last_activity = Instant::now();
 
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
+                seen_client = true;
+                last_activity = Instant::now();
                 let _ = handle_client(stream, &stop);
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                // Auto-exit cleanly 15s after the user closes the browser tab (or 45s if browser never opened)
+                let idle_limit = if seen_client {
+                    Duration::from_secs(15)
+                } else {
+                    Duration::from_secs(45)
+                };
+                if last_activity.elapsed() >= idle_limit {
+                    break;
+                }
                 std::thread::sleep(Duration::from_millis(40));
             }
             Err(_) => {
@@ -68,18 +83,27 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
             respond(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML)?;
         }
         ("GET", "/api/status") => {
-            let json = fs::read_to_string(status_path()).unwrap_or_else(|_| {
-                let cfg = AppConfig::load();
-                format!(
-                    r#"{{"version":"{}","updated_unix":0,"unit":"{}","display_mode":{},"interval_ms":{},"panel_connected":false,"last_error":"Service not running"}}"#,
-                    env!("CARGO_PKG_VERSION"),
-                    cfg.unit.as_str(),
-                    cfg.display_mode,
-                    cfg.interval_ms
-                )
-            });
+            let json = build_combined_status_json();
             respond(&mut stream, "200 OK", "application/json; charset=utf-8", &json)?;
         }
+        ("POST", "/api/install") => match launch_elevated("--install-elevated", false) {
+            Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
+            Err(e) => respond(
+                &mut stream,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                &format!("{:#}", e),
+            )?,
+        },
+        ("POST", "/api/uninstall") => match launch_elevated("--uninstall-elevated", false) {
+            Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
+            Err(e) => respond(
+                &mut stream,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                &format!("{:#}", e),
+            )?,
+        },
         ("POST", "/api/config") => {
             let mut cfg = AppConfig::load();
             for pair in body.split('&') {
@@ -112,7 +136,7 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
                     &mut stream,
                     "500 Internal Server Error",
                     "text/plain; charset=utf-8",
-                    &format!("Failed to save config.ini: {}", e),
+                    &format!("Không lưu được config.ini: {}", e),
                 )?,
             }
         }
@@ -147,6 +171,90 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn build_combined_status_json() -> String {
+    let svc = probe_service_state();
+    let svc_fields = format!(
+        "  \"service_installed\": {},\n  \"service_running\": {},\n  \"pawnio_installed\": {},\n  \"install_message\": \"{}\"",
+        svc.service_installed,
+        svc.service_running,
+        svc.pawnio_installed,
+        json_escape(&svc.install_message),
+    );
+
+    if svc.service_running {
+        if let Ok(raw) = fs::read_to_string(status_path()) {
+            let trimmed = raw.trim();
+            if trimmed.ends_with('}') {
+                let prefix = &trimmed[..trimmed.len() - 1];
+                return format!("{},\n{}\n}}", prefix.trim_end(), svc_fields);
+            }
+        }
+    }
+
+    // Fallback live probe before the service is installed so the user immediately sees their hardware!
+    let cfg = AppConfig::load();
+    let cpu = detect_cpu_identity();
+    let ram = SystemMetrics::read_ram_load();
+    let (panel_name, panel_pid, panel_ok) = match HidPanel::open_any() {
+        Ok(p) => (p.model_name.to_string(), p.pid_string(), true),
+        Err(_) => ("Chưa phát hiện".to_string(), "--".to_string(), false),
+    };
+    let (gpu_name, gpu_temp_json, gpu_load) = match NvidiaGpuReader::try_open() {
+        Some(g) => {
+            let (gt, gl) = g.read();
+            (
+                g.name.clone(),
+                gt.map(|v| format!("{:.1}", v))
+                    .unwrap_or_else(|| "null".to_string()),
+                gl,
+            )
+        }
+        None => ("Not detected".to_string(), "null".to_string(), 0),
+    };
+
+    format!(
+        concat!(
+            "{{\n",
+            "  \"version\": \"{}\",\n",
+            "  \"updated_unix\": 0,\n",
+            "  \"cpu_vendor\": \"{}\",\n",
+            "  \"cpu_name\": \"{}\",\n",
+            "  \"cpu_driver\": \"Chưa chạy Service\",\n",
+            "  \"pawnio_version\": \"{}\",\n",
+            "  \"panel_name\": \"{}\",\n",
+            "  \"panel_pid\": \"{}\",\n",
+            "  \"panel_connected\": {},\n",
+            "  \"cpu_temp_c\": null,\n",
+            "  \"cpu_load\": 0,\n",
+            "  \"gpu_name\": \"{}\",\n",
+            "  \"gpu_temp_c\": {},\n",
+            "  \"gpu_load\": {},\n",
+            "  \"ram_load\": {},\n",
+            "  \"unit\": \"{}\",\n",
+            "  \"display_mode\": {},\n",
+            "  \"interval_ms\": {},\n",
+            "  \"last_error\": \"\",\n",
+            "{}\n",
+            "}}"
+        ),
+        env!("CARGO_PKG_VERSION"),
+        json_escape(&cpu.vendor_str),
+        json_escape(&cpu.brand),
+        if svc.pawnio_installed { "Đã cài" } else { "Sẽ tự cài khi bấm Cài đặt" },
+        json_escape(&panel_name),
+        json_escape(&panel_pid),
+        panel_ok,
+        json_escape(&gpu_name),
+        gpu_temp_json,
+        gpu_load,
+        ram,
+        cfg.unit.as_str(),
+        cfg.display_mode,
+        cfg.interval_ms,
+        svc_fields
+    )
 }
 
 fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) -> Result<()> {

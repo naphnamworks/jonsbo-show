@@ -1,5 +1,8 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod config;
 mod hid_display;
+mod installer;
 mod sensors;
 mod service;
 mod ui;
@@ -8,46 +11,67 @@ use std::env;
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{bail, Context, Result};
+use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 
 use crate::config::{AppConfig, TempUnit};
 use crate::hid_display::{DisplayFrame, HidPanel};
 use crate::sensors::{detect_cpu_identity, CpuTempReader, NvidiaGpuReader, SystemMetrics};
 
+fn attach_parent_console() {
+    unsafe {
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn print_usage() {
     println!(
-        "NAPH-AIOshow v{} — Ultra-lightweight Jonsbo Digital Display Service",
+        "NAPH-AIOshow v{} — Single-file Jonsbo Digital Display Service & Control Panel",
         env!("CARGO_PKG_VERSION")
     );
     println!();
     println!("Usage:");
-    println!("  naph-aioshow.exe                Run as Windows Service (or interactive console if launched directly)");
-    println!("  naph-aioshow.exe --ui           Open live Control Panel UI in default browser");
-    println!("  naph-aioshow.exe --console      Run live sensor -> LED loop in terminal");
-    println!("  naph-aioshow.exe --probe        Inspect Jonsbo HID panel, CPU (AMD/Intel PawnIO), and NVIDIA GPU");
-    println!("  naph-aioshow.exe --test <0..99> Send a fixed temperature number to the connected HID panel");
-    println!("  naph-aioshow.exe --unit <C|F>   Override temperature unit in console mode");
-    println!("  naph-aioshow.exe --mode <0|1>   Override OEM display mode (2009/200A) in console mode");
-    println!("  naph-aioshow.exe --interval <ms> Polling interval in ms (default: 200, min: 100)");
-    println!("  naph-aioshow.exe --help         Show this help");
+    println!("  NAPH-AIOshow.exe                Double-click to open the Control Panel UI");
+    println!("  NAPH-AIOshow.exe --service      Run as Windows Service (invoked by Windows SCM)");
+    println!("  NAPH-AIOshow.exe --install      Install PawnIO + Windows Service (prompts UAC)");
+    println!("  NAPH-AIOshow.exe --uninstall    Uninstall Windows Service & files (prompts UAC)");
+    println!("  NAPH-AIOshow.exe --console      Run live sensor -> LED loop in terminal");
+    println!("  NAPH-AIOshow.exe --probe        Inspect Jonsbo HID panel, CPU (AMD/Intel), and GPU");
+    println!("  NAPH-AIOshow.exe --test <0..99> Send a fixed temperature number to the LED display");
 }
 
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
 
+    // Double-click (no arguments): immediately open Control Panel UI with zero console flash!
     if args.is_empty() {
-        match service::run_as_service() {
-            Ok(()) => return Ok(()),
-            Err(windows_service::Error::Winapi(ref io_err))
-                if io_err.raw_os_error() == Some(1063) =>
-            {
-                println!("Running interactively (not launched by Windows Service Manager). Press Ctrl+C to stop.");
-                let stop = AtomicBool::new(false);
-                service::run_monitor_loop(None, &stop, true);
-                return Ok(());
-            }
-            Err(e) => return Err(e.into()),
-        }
+        return ui::run_ui_server(true);
     }
+
+    match args[0].as_str() {
+        "--service" => {
+            service::run_as_service()?;
+            return Ok(());
+        }
+        "--ui" => {
+            return ui::run_ui_server(true);
+        }
+        "--install" => {
+            return installer::launch_elevated("--install-elevated", false);
+        }
+        "--install-elevated" => {
+            return installer::run_install_elevated();
+        }
+        "--uninstall" => {
+            return installer::launch_elevated("--uninstall-elevated", false);
+        }
+        "--uninstall-elevated" => {
+            return installer::run_uninstall_elevated();
+        }
+        _ => {}
+    }
+
+    // CLI / developer subcommands: attach to parent terminal if invoked from PowerShell/cmd
+    attach_parent_console();
 
     let mut console_mode = false;
     let mut cfg = AppConfig::load();
@@ -59,14 +83,16 @@ fn main() -> Result<()> {
                 print_usage();
                 return Ok(());
             }
-            "--ui" => {
-                return ui::run_ui_server(true);
-            }
             "--probe" => {
                 let cpu = detect_cpu_identity();
+                let svc = installer::probe_service_state();
                 println!("CPU Vendor   : {}", cpu.vendor_str);
                 println!("CPU Brand    : {}", cpu.brand);
                 println!("RAM Usage    : {}%", SystemMetrics::read_ram_load());
+                println!(
+                    "Service      : installed={} running={} pawnio={}",
+                    svc.service_installed, svc.service_running, svc.pawnio_installed
+                );
                 println!();
 
                 hid_display::probe_hid()?;

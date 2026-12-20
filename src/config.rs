@@ -67,6 +67,10 @@ pub fn log_path() -> PathBuf {
     data_dir().join("service.log")
 }
 
+pub fn install_state_path() -> PathBuf {
+    data_dir().join("install_state.txt")
+}
+
 impl AppConfig {
     pub fn load() -> Self {
         let mut cfg = Self::default();
@@ -138,7 +142,7 @@ pub struct LiveStatus {
     pub last_error: String,
 }
 
-fn json_escape(s: &str) -> String {
+pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
