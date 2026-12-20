@@ -24,7 +24,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::config::{status_path, AppConfig, TempUnit};
-use crate::installer::INSTALL_EXE;
 use crate::widget;
 
 const TRAY_CLASS: &str = "NAPHAIOshowTray";
@@ -64,11 +63,7 @@ pub fn launch_tray() -> Result<()> {
     if is_tray_running() {
         return Ok(());
     }
-    let exe = if std::path::Path::new(INSTALL_EXE).exists() {
-        std::path::PathBuf::from(INSTALL_EXE)
-    } else {
-        std::env::current_exe().context("Cannot locate executable")?
-    };
+    let exe = std::env::current_exe().context("Cannot locate executable")?;
     Command::new(exe)
         .arg("--tray")
         .creation_flags(CREATE_NO_WINDOW)
@@ -356,13 +351,9 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 }
 
 fn open_control_panel() {
-    let exe = if std::path::Path::new(INSTALL_EXE).exists() {
-        std::path::PathBuf::from(INSTALL_EXE)
-    } else {
-        match std::env::current_exe() {
-            Ok(p) => p,
-            Err(_) => return,
-        }
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(_) => return,
     };
     let _ = Command::new(exe)
         .arg("--ui")

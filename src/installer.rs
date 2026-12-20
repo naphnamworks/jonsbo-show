@@ -149,7 +149,7 @@ fn do_install() -> Result<()> {
         let _ = run_hidden("sc.exe", &["start", "PawnIO"]);
     }
 
-    // 3. Stop & delete existing NAPHAIOshow service if present (and close running tray/widget so exe can overwrite cleanly)
+    // 3. Stop & delete existing NAPHAIOshow service if present (and close running tray/widget/old installed procs)
     crate::tray::close_tray();
     crate::widget::close_widget();
     let (cur_code, _) = run_hidden("sc.exe", &["query", SERVICE_NAME]).unwrap_or((-1, String::new()));
@@ -161,17 +161,25 @@ fn do_install() -> Result<()> {
         thread::sleep(Duration::from_millis(600));
     }
 
-    // Remove legacy lowercase exe if upgrading from earlier v1.0 prototype
-    let legacy_lower = PathBuf::from(INSTALL_DIR).join("naph-aioshow.exe");
-    if legacy_lower.exists() && !same_path(&legacy_lower, &PathBuf::from(INSTALL_EXE)) {
-        let _ = fs::remove_file(&legacy_lower);
+    // Kill any leftover older process running from INSTALL_DIR (except ourselves) so overwrite never fails
+    let my_pid = std::process::id();
+    let ps_kill = format!(
+        "Get-Process | Where-Object {{ $_.Id -ne {pid} -and $_.Path -like 'C:\\Program Files\\NAPH-AIOshow\\*' }} | Stop-Process -Force -ErrorAction SilentlyContinue",
+        pid = my_pid
+    );
+    let _ = run_hidden("powershell.exe", &["-NoProfile", "-Command", &ps_kill]);
+    thread::sleep(Duration::from_millis(300));
+
+    // Delete old file before copy so NTFS updates filename casing from naph-aioshow.exe -> NAPH-AIOshow.exe
+    let current_exe = std::env::current_exe().context("Cannot locate current exe")?;
+    let target_exe = PathBuf::from(INSTALL_EXE);
+    if !same_path(&current_exe, &target_exe) {
+        let _ = fs::remove_file(&target_exe);
     }
 
     // 4. Copy binary to C:\Program Files\NAPH-AIOshow\NAPH-AIOshow.exe
     set_install_status("PROGRESS: Đang sao chép NAPH-AIOshow.exe vào Program Files...");
     fs::create_dir_all(INSTALL_DIR).context("Failed to create Program Files\\NAPH-AIOshow")?;
-    let current_exe = std::env::current_exe().context("Cannot locate current exe")?;
-    let target_exe = PathBuf::from(INSTALL_EXE);
 
     if !same_path(&current_exe, &target_exe) {
         // Retry copy briefly in case old service process is releasing file lock

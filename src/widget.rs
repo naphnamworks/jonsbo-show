@@ -98,11 +98,7 @@ pub fn launch_widget() -> Result<()> {
     if is_widget_running() {
         return Ok(());
     }
-    let exe = if std::path::Path::new(INSTALL_EXE).exists() {
-        std::path::PathBuf::from(INSTALL_EXE)
-    } else {
-        std::env::current_exe().context("Cannot locate executable")?
-    };
+    let exe = std::env::current_exe().context("Cannot locate executable")?;
     Command::new(exe)
         .arg("--widget")
         .creation_flags(CREATE_NO_WINDOW)
