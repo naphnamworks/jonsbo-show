@@ -11,7 +11,11 @@
 
 Xong! App sẽ tự cài driver **PawnIO** (an toàn với Riot Vanguard), tự đăng ký **Windows Service** chạy ngầm từ lúc mở máy (không bao giờ hiện popup bấm OK nữa) và tạo biểu tượng **NAPH-AIOshow** ở Start Menu.
 
-> **Muốn đổi °C/°F hoặc gỡ cài đặt:** Mở **NAPH-AIOshow** từ Start Menu (hoặc gỡ trực tiếp trong *Windows Settings → Apps*). Đóng tab giao diện bất cứ lúc nào, Service vẫn tự chạy ngầm.
+> **Muốn đổi °C/°F, bật Widget màn hình hoặc gỡ cài đặt:** Mở **NAPH-AIOshow** từ Start Menu (hoặc gỡ trực tiếp trong *Windows Settings → Apps*). Đóng tab giao diện bất cứ lúc nào, Service vẫn tự chạy ngầm.
+
+### Desktop Widget tích hợp sẵn
+* Bật ngay trong giao diện **NAPH-AIOshow** (nút **Mở Widget**) — không tốn thêm RAM trình duyệt (~2 MB RAM native Win32, bo góc chuẩn Windows 11).
+* Hỗ trợ 2 kiểu: **Đầy đủ (CPU · GPU · RAM)** và **Thu gọn (Compact Pill)**, kéo thả tự nhớ vị trí, chuột phải để ghim trên cùng / chỉnh độ mờ / đổi °C-°F, và tùy chọn **Tự mở Widget cùng Windows** (không hỏi UAC).
 
 ---
 

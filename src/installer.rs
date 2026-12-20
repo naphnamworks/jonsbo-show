@@ -278,6 +278,8 @@ Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord
 
 pub fn run_uninstall_elevated() -> Result<()> {
     set_install_status("PROGRESS: Đang gỡ cài đặt NAPH-AIOshow...");
+    crate::widget::close_widget();
+    let _ = crate::widget::set_widget_autostart(false);
 
     for name in &[SERVICE_NAME, "NAPHShow0c"] {
         let (code, _) = run_hidden("sc.exe", &["query", name]).unwrap_or((-1, String::new()));

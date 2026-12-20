@@ -268,6 +268,31 @@
           </select>
         </div>
 
+        <div class="row">
+          <div>
+            <div class="row-title">Widget nổi trên màn hình (Desktop Widget)</div>
+            <div class="row-desc">Hiển thị CPU / GPU / RAM siêu nhẹ (~2 MB RAM). Kéo thả tự do, chuột phải để chỉnh nhanh</div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+            <button id="widgetToggleBtn" class="btn primary" onclick="toggleWidget()">Mở Widget</button>
+          </div>
+        </div>
+
+        <div class="row" style="padding-top:8px;">
+          <div>
+            <div class="row-title">Tùy chỉnh Widget</div>
+            <div class="row-desc">Tự lưu vị trí &amp; áp dụng ngay lên Widget đang mở</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+            <div class="seg-ctrl">
+              <button id="wFullBtn" class="seg-btn active" onclick="saveConfig({widget_compact:0})">Đầy đủ</button>
+              <button id="wCompactBtn" class="seg-btn" onclick="saveConfig({widget_compact:1})">Thu gọn</button>
+            </div>
+            <button id="wTopBtn" class="btn" onclick="saveConfig({widget_topmost: curCfg.widget_topmost ? 0 : 1})">Ghim: BẬT</button>
+            <button id="wAutoBtn" class="btn" onclick="toggleWidgetAutostart()">Tự mở: TẮT</button>
+          </div>
+        </div>
+
         <div class="actions">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn primary" onclick="sendTest(68)">Test gửi 68°</button>
@@ -301,7 +326,9 @@
       '6':['a','f','g','e','c','d'], '7':['a','b','c'], '8':['a','b','c','d','e','f','g'],
       '9':['a','b','c','d','f','g'], '-':['g']
     };
-    let curCfg = { unit: 'C', display_mode: 0, interval_ms: 200 };
+    let curCfg = { unit: 'C', display_mode: 0, interval_ms: 200, widget_topmost: 1, widget_compact: 0, widget_opacity: 235 };
+    let widgetRunning = false;
+    let widgetAutostart = false;
     let lastInstallMsg = '';
 
     function renderDigit(id, ch) {
@@ -363,12 +390,30 @@
           }
         }
 
-        curCfg = { unit: d.unit || 'C', display_mode: d.display_mode || 0, interval_ms: d.interval_ms || 200 };
+        curCfg = {
+          unit: d.unit || 'C',
+          display_mode: d.display_mode || 0,
+          interval_ms: d.interval_ms || 200,
+          widget_topmost: d.widget_topmost ? 1 : 0,
+          widget_compact: d.widget_compact ? 1 : 0,
+          widget_opacity: d.widget_opacity || 235
+        };
+        widgetRunning = !!d.widget_running;
+        widgetAutostart = !!d.widget_autostart;
+
         document.getElementById('btnC').classList.toggle('active', curCfg.unit === 'C');
         document.getElementById('btnF').classList.toggle('active', curCfg.unit === 'F');
         document.getElementById('modeSel').value = String(curCfg.display_mode);
         document.getElementById('rateSel').value = String(curCfg.interval_ms);
         document.getElementById('degUnit').textContent = curCfg.unit;
+
+        const wBtn = document.getElementById('widgetToggleBtn');
+        wBtn.textContent = widgetRunning ? 'Tắt Widget' : 'Mở Widget';
+        wBtn.className = widgetRunning ? 'btn danger' : 'btn primary';
+        document.getElementById('wFullBtn').classList.toggle('active', !curCfg.widget_compact);
+        document.getElementById('wCompactBtn').classList.toggle('active', !!curCfg.widget_compact);
+        document.getElementById('wTopBtn').textContent = curCfg.widget_topmost ? 'Ghim: BẬT' : 'Ghim: TẮT';
+        document.getElementById('wAutoBtn').textContent = widgetAutostart ? 'Tự mở: BẬT' : 'Tự mở: TẮT';
 
         document.getElementById('hwPanel').textContent = d.panel_name || 'Chưa phát hiện';
         document.getElementById('hwPid').textContent = (d.panel_pid || '--') + (d.panel_connected ? ' · Đã kết nối' : ' · Chưa cắm');
@@ -428,15 +473,41 @@
 
     async function saveConfig(patch) {
       const next = Object.assign({}, curCfg, patch);
-      const body = `unit=${next.unit}&display_mode=${next.display_mode}&interval_ms=${next.interval_ms}`;
+      const body = `unit=${next.unit}&display_mode=${next.display_mode}&interval_ms=${next.interval_ms}&widget_topmost=${next.widget_topmost}&widget_compact=${next.widget_compact}&widget_opacity=${next.widget_opacity}`;
       try {
         const res = await fetch('/api/config', { method: 'POST', body });
         const text = await res.text();
         if (!res.ok) throw new Error(text);
-        showToast('Đã lưu cấu hình! Service tự áp dụng ngay.', 'ok');
+        showToast('Đã lưu cấu hình! Service & Widget tự áp dụng ngay.', 'ok');
         fetchStatus();
       } catch (e) {
         showToast('Lỗi lưu cấu hình: ' + e.message, 'err');
+      }
+    }
+
+    async function toggleWidget() {
+      const endpoint = widgetRunning ? '/api/widget/close' : '/api/widget/open';
+      try {
+        const res = await fetch(endpoint, { method: 'POST' });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast(widgetRunning ? 'Đã đóng Desktop Widget.' : 'Đã bật Desktop Widget! Anh có thể kéo thả và chuột phải lên Widget.', 'ok');
+        setTimeout(fetchStatus, 300);
+      } catch (e) {
+        showToast('Lỗi Widget: ' + e.message, 'err');
+      }
+    }
+
+    async function toggleWidgetAutostart() {
+      const next = widgetAutostart ? 0 : 1;
+      try {
+        const res = await fetch('/api/widget/autostart', { method: 'POST', body: 'enabled=' + next });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast(next ? 'Đã bật tự mở Widget khi đăng nhập Windows (0 popup UAC).' : 'Đã tắt tự mở Widget khi đăng nhập.', 'ok');
+        fetchStatus();
+      } catch (e) {
+        showToast('Lỗi cài tự mở Widget: ' + e.message, 'err');
       }
     }
 

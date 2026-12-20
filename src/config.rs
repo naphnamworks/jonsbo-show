@@ -4,8 +4,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TempUnit {
+    #[default]
     Celsius,
     Fahrenheit,
 }
@@ -38,6 +39,11 @@ pub struct AppConfig {
     pub unit: TempUnit,
     pub display_mode: u8,
     pub interval_ms: u64,
+    pub widget_x: i32,
+    pub widget_y: i32,
+    pub widget_topmost: bool,
+    pub widget_compact: bool,
+    pub widget_opacity: u8, // 140..=255
 }
 
 impl Default for AppConfig {
@@ -46,6 +52,11 @@ impl Default for AppConfig {
             unit: TempUnit::Celsius,
             display_mode: 0,
             interval_ms: 200,
+            widget_x: 32,
+            widget_y: 32,
+            widget_topmost: true,
+            widget_compact: false,
+            widget_opacity: 235,
         }
     }
 }
@@ -103,6 +114,27 @@ impl AppConfig {
                             cfg.interval_ms = ms.clamp(100, 1000);
                         }
                     }
+                    "widget_x" => {
+                        if let Ok(x) = v.parse::<i32>() {
+                            cfg.widget_x = x;
+                        }
+                    }
+                    "widget_y" => {
+                        if let Ok(y) = v.parse::<i32>() {
+                            cfg.widget_y = y;
+                        }
+                    }
+                    "widget_topmost" => {
+                        cfg.widget_topmost = v == "1" || v.eq_ignore_ascii_case("true");
+                    }
+                    "widget_compact" => {
+                        cfg.widget_compact = v == "1" || v.eq_ignore_ascii_case("true");
+                    }
+                    "widget_opacity" => {
+                        if let Ok(op) = v.parse::<u8>() {
+                            cfg.widget_opacity = op.clamp(140, 255);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -114,10 +146,25 @@ impl AppConfig {
         let dir = data_dir();
         fs::create_dir_all(&dir)?;
         let content = format!(
-            "# NAPH-AIOshow configuration (auto-reloaded by service)\r\nunit={}\r\ndisplay_mode={}\r\ninterval_ms={}\r\n",
+            concat!(
+                "# NAPH-AIOshow configuration (auto-reloaded)\r\n",
+                "unit={}\r\n",
+                "display_mode={}\r\n",
+                "interval_ms={}\r\n",
+                "widget_x={}\r\n",
+                "widget_y={}\r\n",
+                "widget_topmost={}\r\n",
+                "widget_compact={}\r\n",
+                "widget_opacity={}\r\n",
+            ),
             self.unit.as_str(),
             self.display_mode.min(1),
             self.interval_ms.clamp(100, 1000),
+            self.widget_x,
+            self.widget_y,
+            if self.widget_topmost { 1 } else { 0 },
+            if self.widget_compact { 1 } else { 0 },
+            self.widget_opacity.clamp(140, 255),
         );
         fs::write(config_path(), content)?;
         Ok(())

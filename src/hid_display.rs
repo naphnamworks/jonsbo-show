@@ -28,12 +28,6 @@ pub struct DisplayFrame {
     pub display_mode: u8,
 }
 
-impl Default for TempUnit {
-    fn default() -> Self {
-        TempUnit::Celsius
-    }
-}
-
 pub struct HidPanel {
     device: HidDevice,
     pub pid: u16,

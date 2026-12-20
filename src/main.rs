@@ -6,6 +6,7 @@ mod installer;
 mod sensors;
 mod service;
 mod ui;
+mod widget;
 
 use std::env;
 use std::sync::atomic::AtomicBool;
@@ -31,6 +32,7 @@ fn print_usage() {
     println!();
     println!("Usage:");
     println!("  NAPH-AIOshow.exe                Double-click to open the Control Panel UI");
+    println!("  NAPH-AIOshow.exe --widget       Open the floating Desktop Widget");
     println!("  NAPH-AIOshow.exe --service      Run as Windows Service (invoked by Windows SCM)");
     println!("  NAPH-AIOshow.exe --install      Install PawnIO + Windows Service (prompts UAC)");
     println!("  NAPH-AIOshow.exe --uninstall    Uninstall Windows Service & files (prompts UAC)");
@@ -54,6 +56,9 @@ fn main() -> Result<()> {
         }
         "--ui" => {
             return ui::run_ui_server(true);
+        }
+        "--widget" => {
+            return widget::run_widget();
         }
         "--install" => {
             return installer::launch_elevated("--install-elevated", false);

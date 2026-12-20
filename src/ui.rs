@@ -13,6 +13,7 @@ use crate::config::{json_escape, status_path, AppConfig, TempUnit};
 use crate::hid_display::{DisplayFrame, HidPanel};
 use crate::installer::{launch_elevated, probe_service_state};
 use crate::sensors::{detect_cpu_identity, NvidiaGpuReader, SystemMetrics};
+use crate::widget;
 
 static UI_HTML: &str = include_str!("ui.html");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -104,6 +105,31 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
                 &format!("{:#}", e),
             )?,
         },
+        ("POST", "/api/widget/open") => match widget::launch_widget() {
+            Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?,
+            Err(e) => respond(
+                &mut stream,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                &format!("{:#}", e),
+            )?,
+        },
+        ("POST", "/api/widget/close") => {
+            widget::close_widget();
+            respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?;
+        }
+        ("POST", "/api/widget/autostart") => {
+            let enabled = body.contains("enabled=1") || body.contains("enabled=true");
+            match widget::set_widget_autostart(enabled) {
+                Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?,
+                Err(e) => respond(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    "text/plain; charset=utf-8",
+                    &format!("{:#}", e),
+                )?,
+            }
+        }
         ("POST", "/api/config") => {
             let mut cfg = AppConfig::load();
             for pair in body.split('&') {
@@ -124,6 +150,17 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
                         "interval_ms" => {
                             if let Ok(ms) = v.parse::<u64>() {
                                 cfg.interval_ms = ms.clamp(100, 1000);
+                            }
+                        }
+                        "widget_topmost" => {
+                            cfg.widget_topmost = v == "1" || v.eq_ignore_ascii_case("true");
+                        }
+                        "widget_compact" => {
+                            cfg.widget_compact = v == "1" || v.eq_ignore_ascii_case("true");
+                        }
+                        "widget_opacity" => {
+                            if let Ok(op) = v.parse::<u8>() {
+                                cfg.widget_opacity = op.clamp(140, 255);
                             }
                         }
                         _ => {}
@@ -175,12 +212,31 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
 
 fn build_combined_status_json() -> String {
     let svc = probe_service_state();
+    let cfg = AppConfig::load();
+    let w_running = widget::is_widget_running();
+    let w_autostart = widget::is_widget_autostart();
+
     let svc_fields = format!(
-        "  \"service_installed\": {},\n  \"service_running\": {},\n  \"pawnio_installed\": {},\n  \"install_message\": \"{}\"",
+        concat!(
+            "  \"service_installed\": {},\n",
+            "  \"service_running\": {},\n",
+            "  \"pawnio_installed\": {},\n",
+            "  \"install_message\": \"{}\",\n",
+            "  \"widget_running\": {},\n",
+            "  \"widget_autostart\": {},\n",
+            "  \"widget_topmost\": {},\n",
+            "  \"widget_compact\": {},\n",
+            "  \"widget_opacity\": {}"
+        ),
         svc.service_installed,
         svc.service_running,
         svc.pawnio_installed,
         json_escape(&svc.install_message),
+        w_running,
+        w_autostart,
+        cfg.widget_topmost,
+        cfg.widget_compact,
+        cfg.widget_opacity,
     );
 
     if svc.service_running {
@@ -194,7 +250,6 @@ fn build_combined_status_json() -> String {
     }
 
     // Fallback live probe before the service is installed so the user immediately sees their hardware!
-    let cfg = AppConfig::load();
     let cpu = detect_cpu_identity();
     let ram = SystemMetrics::read_ram_load();
     let (panel_name, panel_pid, panel_ok) = match HidPanel::open_any() {
