@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NAPH-AIOshow — Control Panel</title>
+  <link rel="icon" href="/favicon.ico" />
   <style>
     :root {
       --bg: #0b0e14;
@@ -34,11 +35,9 @@
       gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      color: #082f49; font-weight: 800; font-family: ui-monospace, monospace;
-      display: flex; align-items: center; justify-content: center; font-size: 15px;
+    .logo-img {
+      width: 42px; height: 42px; border-radius: 10px;
+      display: block; flex-shrink: 0;
     }
     .title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
     .sub { font-size: 12px; color: var(--muted); }
@@ -138,9 +137,9 @@
   <div class="wrap">
     <header class="header">
       <div class="brand">
-        <div class="logo">°C</div>
+        <img src="/logo.png" alt="NAPH-AIOshow" class="logo-img" />
         <div>
-          <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.0.0</span></div>
+          <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.1.0</span></div>
           <div class="sub">1 file duy nhất bằng Rust · Tự nhận diện AMD/Intel &amp; màn hình số Jonsbo</div>
         </div>
       </div>
@@ -270,10 +269,11 @@
 
         <div class="row">
           <div>
-            <div class="row-title">Widget nổi trên màn hình (Desktop Widget)</div>
-            <div class="row-desc">Hiển thị CPU / GPU / RAM siêu nhẹ (~2 MB RAM). Kéo thả tự do, chuột phải để chỉnh nhanh</div>
+            <div class="row-title">Icon khay hệ thống &amp; Widget nổi</div>
+            <div class="row-desc">Rê chuột vào Icon khay để xem nhiệt độ; kéo thả Widget tới mọi góc màn hình</div>
           </div>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+            <button id="trayToggleBtn" class="btn" onclick="toggleTray()">Bật Icon khay</button>
             <button id="widgetToggleBtn" class="btn primary" onclick="toggleWidget()">Mở Widget</button>
           </div>
         </div>
@@ -327,6 +327,7 @@
       '9':['a','b','c','d','f','g'], '-':['g']
     };
     let curCfg = { unit: 'C', display_mode: 0, interval_ms: 200, widget_topmost: 1, widget_compact: 0, widget_opacity: 235 };
+    let trayRunning = false;
     let widgetRunning = false;
     let widgetAutostart = false;
     let lastInstallMsg = '';
@@ -383,6 +384,8 @@
             showToast(d.install_message.replace('PROGRESS:', '').trim(), '');
           } else if (d.install_message.startsWith('OK:')) {
             showToast(d.install_message.replace('OK:', '').trim(), 'ok');
+            // Auto-launch System Tray icon right in the user session once install finishes
+            fetch('/api/tray/open', { method: 'POST' }).catch(() => {});
           } else if (d.install_message.startsWith('ERROR:')) {
             showToast(d.install_message.replace('ERROR:', '').trim(), 'err');
           } else if (d.install_message.startsWith('UNINSTALLED:')) {
@@ -398,6 +401,7 @@
           widget_compact: d.widget_compact ? 1 : 0,
           widget_opacity: d.widget_opacity || 235
         };
+        trayRunning = !!d.tray_running;
         widgetRunning = !!d.widget_running;
         widgetAutostart = !!d.widget_autostart;
 
@@ -407,6 +411,8 @@
         document.getElementById('rateSel').value = String(curCfg.interval_ms);
         document.getElementById('degUnit').textContent = curCfg.unit;
 
+        const tBtn = document.getElementById('trayToggleBtn');
+        tBtn.textContent = trayRunning ? 'Ẩn Icon khay' : 'Bật Icon khay';
         const wBtn = document.getElementById('widgetToggleBtn');
         wBtn.textContent = widgetRunning ? 'Tắt Widget' : 'Mở Widget';
         wBtn.className = widgetRunning ? 'btn danger' : 'btn primary';
@@ -482,6 +488,19 @@
         fetchStatus();
       } catch (e) {
         showToast('Lỗi lưu cấu hình: ' + e.message, 'err');
+      }
+    }
+
+    async function toggleTray() {
+      const endpoint = trayRunning ? '/api/tray/close' : '/api/tray/open';
+      try {
+        const res = await fetch(endpoint, { method: 'POST' });
+        const text = await res.text();
+        if (!res.ok) throw new Error(text);
+        showToast(trayRunning ? 'Đã ẩn Icon khay (Service vẫn chạy ngầm).' : 'Đã bật Icon khay hệ thống! Xem góc dưới bên phải thanh Taskbar.', 'ok');
+        setTimeout(fetchStatus, 300);
+      } catch (e) {
+        showToast('Lỗi Icon khay: ' + e.message, 'err');
       }
     }
 

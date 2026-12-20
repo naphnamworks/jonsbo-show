@@ -13,9 +13,12 @@ use crate::config::{json_escape, status_path, AppConfig, TempUnit};
 use crate::hid_display::{DisplayFrame, HidPanel};
 use crate::installer::{launch_elevated, probe_service_state};
 use crate::sensors::{detect_cpu_identity, NvidiaGpuReader, SystemMetrics};
+use crate::tray;
 use crate::widget;
 
 static UI_HTML: &str = include_str!("ui.html");
+static LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");
+static APP_ICO: &[u8] = include_bytes!("../assets/app.ico");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn run_ui_server(open_browser: bool) -> Result<()> {
@@ -83,9 +86,28 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
         ("GET", "/") | ("GET", "/index.html") => {
             respond(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML)?;
         }
+        ("GET", "/logo.png") => {
+            respond_bytes(&mut stream, "200 OK", "image/png", LOGO_PNG)?;
+        }
+        ("GET", "/favicon.ico") => {
+            respond_bytes(&mut stream, "200 OK", "image/x-icon", APP_ICO)?;
+        }
         ("GET", "/api/status") => {
             let json = build_combined_status_json();
             respond(&mut stream, "200 OK", "application/json; charset=utf-8", &json)?;
+        }
+        ("POST", "/api/tray/open") => match tray::launch_tray() {
+            Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?,
+            Err(e) => respond(
+                &mut stream,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                &format!("{:#}", e),
+            )?,
+        },
+        ("POST", "/api/tray/close") => {
+            tray::close_tray();
+            respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?;
         }
         ("POST", "/api/install") => match launch_elevated("--install-elevated", false) {
             Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
@@ -215,6 +237,7 @@ fn build_combined_status_json() -> String {
     let cfg = AppConfig::load();
     let w_running = widget::is_widget_running();
     let w_autostart = widget::is_widget_autostart();
+    let t_running = tray::is_tray_running();
 
     let svc_fields = format!(
         concat!(
@@ -222,6 +245,7 @@ fn build_combined_status_json() -> String {
             "  \"service_running\": {},\n",
             "  \"pawnio_installed\": {},\n",
             "  \"install_message\": \"{}\",\n",
+            "  \"tray_running\": {},\n",
             "  \"widget_running\": {},\n",
             "  \"widget_autostart\": {},\n",
             "  \"widget_topmost\": {},\n",
@@ -232,6 +256,7 @@ fn build_combined_status_json() -> String {
         svc.service_running,
         svc.pawnio_installed,
         json_escape(&svc.install_message),
+        t_running,
         w_running,
         w_autostart,
         cfg.widget_topmost,
@@ -313,6 +338,15 @@ fn build_combined_status_json() -> String {
 }
 
 fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) -> Result<()> {
+    respond_bytes(stream, status, content_type, body.as_bytes())
+}
+
+fn respond_bytes(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) -> Result<()> {
     let header = format!(
         "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         status,
@@ -320,7 +354,7 @@ fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str)
         body.len()
     );
     stream.write_all(header.as_bytes())?;
-    stream.write_all(body.as_bytes())?;
+    stream.write_all(body)?;
     stream.flush()?;
     Ok(())
 }

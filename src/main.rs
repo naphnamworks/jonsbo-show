@@ -5,6 +5,7 @@ mod hid_display;
 mod installer;
 mod sensors;
 mod service;
+mod tray;
 mod ui;
 mod widget;
 
@@ -32,6 +33,7 @@ fn print_usage() {
     println!();
     println!("Usage:");
     println!("  NAPH-AIOshow.exe                Double-click to open the Control Panel UI");
+    println!("  NAPH-AIOshow.exe --tray         Run the Windows System Tray icon");
     println!("  NAPH-AIOshow.exe --widget       Open the floating Desktop Widget");
     println!("  NAPH-AIOshow.exe --service      Run as Windows Service (invoked by Windows SCM)");
     println!("  NAPH-AIOshow.exe --install      Install PawnIO + Windows Service (prompts UAC)");
@@ -44,8 +46,11 @@ fn print_usage() {
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
 
-    // Double-click (no arguments): immediately open Control Panel UI with zero console flash!
+    // Double-click (no arguments): ensure tray icon is running if installed, and open Control Panel UI
     if args.is_empty() {
+        if installer::probe_service_state().service_installed {
+            let _ = tray::launch_tray();
+        }
         return ui::run_ui_server(true);
     }
 
@@ -56,6 +61,9 @@ fn main() -> Result<()> {
         }
         "--ui" => {
             return ui::run_ui_server(true);
+        }
+        "--tray" => {
+            return tray::run_tray();
         }
         "--widget" => {
             return widget::run_widget();

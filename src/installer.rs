@@ -149,7 +149,9 @@ fn do_install() -> Result<()> {
         let _ = run_hidden("sc.exe", &["start", "PawnIO"]);
     }
 
-    // 3. Stop & delete existing NAPHAIOshow service if present
+    // 3. Stop & delete existing NAPHAIOshow service if present (and close running tray/widget so exe can overwrite cleanly)
+    crate::tray::close_tray();
+    crate::widget::close_widget();
     let (cur_code, _) = run_hidden("sc.exe", &["query", SERVICE_NAME]).unwrap_or((-1, String::new()));
     if cur_code == 0 {
         set_install_status("PROGRESS: Đang cập nhật Windows Service NAPHAIOshow...");
@@ -157,6 +159,12 @@ fn do_install() -> Result<()> {
         thread::sleep(Duration::from_millis(600));
         let _ = run_hidden("sc.exe", &["delete", SERVICE_NAME]);
         thread::sleep(Duration::from_millis(600));
+    }
+
+    // Remove legacy lowercase exe if upgrading from earlier v1.0 prototype
+    let legacy_lower = PathBuf::from(INSTALL_DIR).join("naph-aioshow.exe");
+    if legacy_lower.exists() && !same_path(&legacy_lower, &PathBuf::from(INSTALL_EXE)) {
+        let _ = fs::remove_file(&legacy_lower);
     }
 
     // 4. Copy binary to C:\Program Files\NAPH-AIOshow\NAPH-AIOshow.exe
@@ -243,8 +251,8 @@ fn do_install() -> Result<()> {
         bail!("Không thể khởi chạy Service (code {}): {}", start_code, start_out.trim());
     }
 
-    // 7. Create Start Menu shortcut + Add/Remove Programs uninstall registration
-    set_install_status("PROGRESS: Đang tạo lối tắt Start Menu & đăng ký ứng dụng...");
+    // 7. Create Start Menu shortcut + Tray auto-start (no UAC) + Add/Remove Programs registration
+    set_install_status("PROGRESS: Đang tạo lối tắt Start Menu, Icon khay & đăng ký ứng dụng...");
     let ps_finish = format!(
         r#"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -253,8 +261,11 @@ $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\NAPH-AI
 $sc = $ws.CreateShortcut($lnk)
 $sc.TargetPath = '{exe}'
 $sc.WorkingDirectory = '{dir}'
+$sc.IconLocation = '{exe},0'
 $sc.Description = 'NAPH-AIOshow Control Panel'
 $sc.Save()
+
+Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'NAPH-AIOshow-Tray' -Value '"{exe}" --tray'
 
 $reg = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NAPH-AIOshow'
 New-Item -Path $reg -Force | Out-Null
@@ -262,7 +273,7 @@ Set-ItemProperty -Path $reg -Name 'DisplayName' -Value 'NAPH-AIOshow'
 Set-ItemProperty -Path $reg -Name 'DisplayVersion' -Value '{ver}'
 Set-ItemProperty -Path $reg -Name 'Publisher' -Value 'NAPH (naphnamworks)'
 Set-ItemProperty -Path $reg -Name 'InstallLocation' -Value '{dir}'
-Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{exe}'
+Set-ItemProperty -Path $reg -Name 'DisplayIcon' -Value '{exe},0'
 Set-ItemProperty -Path $reg -Name 'UninstallString' -Value '"{exe}" --uninstall'
 Set-ItemProperty -Path $reg -Name 'NoModify' -Value 1 -Type DWord
 Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord
@@ -278,6 +289,7 @@ Set-ItemProperty -Path $reg -Name 'NoRepair' -Value 1 -Type DWord
 
 pub fn run_uninstall_elevated() -> Result<()> {
     set_install_status("PROGRESS: Đang gỡ cài đặt NAPH-AIOshow...");
+    crate::tray::close_tray();
     crate::widget::close_widget();
     let _ = crate::widget::set_widget_autostart(false);
 
@@ -294,6 +306,7 @@ pub fn run_uninstall_elevated() -> Result<()> {
 $ErrorActionPreference = 'SilentlyContinue'
 $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\NAPH-AIOshow.lnk'
 if (Test-Path $lnk) { Remove-Item $lnk -Force }
+Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'NAPH-AIOshow-Tray'
 Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NAPH-AIOshow' -Recurse -Force
 if (Test-Path 'C:\Program Files\NAPH-Show0c') { Remove-Item 'C:\Program Files\NAPH-Show0c' -Recurse -Force }
 "#;
