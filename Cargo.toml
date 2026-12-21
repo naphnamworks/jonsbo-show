@@ -1,8 +1,8 @@
 [package]
 name = "naph-aioshow"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
-description = "NAPH-AIOshow — Single-file Rust Windows Service, System Tray, Desktop Widget & Control Panel for Jonsbo / Ocypus / Ruituo USB HID digital displays (AMD & Intel via PawnIO)"
+description = "NAPH-AIOshow — Single-file Rust Native Desktop App, Windows Service, System Tray & Desktop Widget for Jonsbo / Ocypus / Ruituo USB HID digital displays (AMD & Intel via PawnIO)"
 license = "MIT"
 repository = "https://github.com/naphnamworks/jonsbo-show"
 
@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 hidapi = "2.6"
+tao = "0.38"
+wry = "0.58"
 windows-service = "0.8"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",

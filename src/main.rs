@@ -57,12 +57,12 @@ fn print_usage() {
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
 
-    // Double-click (no arguments): ensure tray icon is running if installed, and open Control Panel UI
+    // Double-click (no arguments): ensure tray icon is running if installed, and open native desktop window
     if args.is_empty() {
         if installer::probe_service_state().service_installed {
             let _ = tray::launch_tray();
         }
-        return ui::run_ui_server(true);
+        return ui::run_ui_window();
     }
 
     match args[0].as_str() {
@@ -71,7 +71,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         "--ui" => {
-            return ui::run_ui_server(true);
+            return ui::run_ui_window();
         }
         "--tray" => {
             return tray::run_tray();

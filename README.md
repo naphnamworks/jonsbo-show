@@ -4,7 +4,7 @@
 
 <h1 align="center">NAPH-AIOshow</h1>
 
-**1 file `.exe` duy nhất (~650 KB)** viết bằng Rust thay thế cho `JONSBO PC Monitor` (293 MB Electron) trên các dòng tản nhiệt màn hình số **Jonsbo / Ocypus / Ruituo** (`USB HID VID 5131`) — tích hợp sẵn **Windows Service**, **Icon khay hệ thống (System Tray)** và **Desktop Widget**.
+**1 file `.exe` duy nhất (~1.4 MB)** viết bằng Rust thay thế cho `JONSBO PC Monitor` (293 MB Electron) trên các dòng tản nhiệt màn hình số **Jonsbo / Ocypus / Ruituo** (`USB HID VID 5131`) — tích hợp sẵn **Cửa sổ ứng dụng native Windows**, **Windows Service**, **Icon khay hệ thống (System Tray)** và **Desktop Widget**.
 
 ---
 
