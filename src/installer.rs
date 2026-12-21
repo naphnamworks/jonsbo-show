@@ -169,14 +169,15 @@ pub fn launch_elevated(params_str: &str, show_window: bool) -> Result<()> {
 }
 
 pub fn launch_install_elevated(custom_dir: Option<&str>) -> Result<()> {
-    match custom_dir {
+    let caller_pid = std::process::id();
+    let params = match custom_dir {
         Some(dir) if !dir.trim().is_empty() => {
             let clean = normalize_dir(dir).replace('"', "");
-            let params = format!("--install-elevated --dir \"{}\"", clean);
-            launch_elevated(&params, false)
+            format!("--install-elevated --caller-pid {} --dir \"{}\"", caller_pid, clean)
         }
-        _ => launch_elevated("--install-elevated", false),
-    }
+        _ => format!("--install-elevated --caller-pid {}", caller_pid),
+    };
+    launch_elevated(&params, false)
 }
 
 /// Opens a native Windows folder picker dialog (topmost) and returns the selected path.
@@ -221,7 +222,7 @@ fn set_install_status(msg: &str) {
     let _ = fs::write(install_state_path(), msg);
 }
 
-pub fn run_install_elevated(custom_dir: Option<&str>) -> Result<()> {
+pub fn run_install_elevated(custom_dir: Option<&str>, caller_pid: Option<u32>) -> Result<()> {
     let target_dir = custom_dir
         .map(normalize_dir)
         .unwrap_or_else(detect_install_dir);
@@ -231,7 +232,7 @@ pub fn run_install_elevated(custom_dir: Option<&str>) -> Result<()> {
         target_dir
     ));
 
-    let res = do_install(&target_dir);
+    let res = do_install(&target_dir, caller_pid);
     match &res {
         Ok(()) => set_install_status(&format!(
             "OK: Cài đặt thành công tại {}! Service NAPH-AIOshow đang chạy ngầm.",
@@ -242,7 +243,7 @@ pub fn run_install_elevated(custom_dir: Option<&str>) -> Result<()> {
     res
 }
 
-fn do_install(install_dir: &str) -> Result<()> {
+fn do_install(install_dir: &str, caller_pid: Option<u32>) -> Result<()> {
     // Basic path validation
     let install_path = PathBuf::from(install_dir);
     if !install_path.is_absolute() {
@@ -307,9 +308,11 @@ fn do_install(install_dir: &str) -> Result<()> {
     }
 
     let my_pid = std::process::id();
+    let keep_pid = caller_pid.unwrap_or(0);
     let ps_kill = format!(
-        "Get-Process | Where-Object {{ $_.Id -ne {pid} -and ($_.Path -like '{d1}\\*' -or $_.Path -like '{d2}\\*') }} | Stop-Process -Force -ErrorAction SilentlyContinue",
+        "Get-Process | Where-Object {{ $_.Id -ne {pid} -and $_.Id -ne {keep} -and ($_.Path -like '{d1}\\*' -or $_.Path -like '{d2}\\*') }} | Stop-Process -Force -ErrorAction SilentlyContinue",
         pid = my_pid,
+        keep = keep_pid,
         d1 = prev_dir.replace('\'', "''"),
         d2 = install_dir.replace('\'', "''"),
     );
@@ -324,9 +327,15 @@ fn do_install(install_dir: &str) -> Result<()> {
     fs::create_dir_all(&install_path)
         .with_context(|| format!("Không thể tạo thư mục cài đặt {}", install_dir))?;
 
+    let backup_exe = target_exe.with_extension("exe.old");
+    let _ = fs::remove_file(&backup_exe);
+
     let current_exe = std::env::current_exe().context("Cannot locate current exe")?;
     if !same_path(&current_exe, &target_exe) {
-        let _ = fs::remove_file(&target_exe);
+        if target_exe.exists() && fs::remove_file(&target_exe).is_err() {
+            // Windows allows renaming a running executable even when it cannot be deleted yet
+            let _ = fs::rename(&target_exe, &backup_exe);
+        }
         let mut copied = false;
         let mut last_err = None;
         for _ in 0..8 {

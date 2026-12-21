@@ -81,7 +81,9 @@ pub fn run_ui_window() -> Result<()> {
         while !stop_srv.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    let _ = handle_client(stream);
+                    std::thread::spawn(move || {
+                        let _ = handle_client(stream);
+                    });
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(25));
@@ -211,22 +213,81 @@ fn apply_native_window_chrome(hwnd: HWND) {
     }
 }
 
+fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, String)> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let mut raw = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 2048];
+    let mut header_end: Option<usize> = None;
+    let mut content_length: usize = 0;
+
+    loop {
+        let n = match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                break;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        raw.extend_from_slice(&chunk[..n]);
+
+        if header_end.is_none() {
+            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                header_end = Some(pos + 4);
+                let hdr_str = String::from_utf8_lossy(&raw[..pos]);
+                for line in hdr_str.lines() {
+                    if let Some((k, v)) = line.split_once(':') {
+                        if k.trim().eq_ignore_ascii_case("content-length") {
+                            content_length = v.trim().parse::<usize>().unwrap_or(0);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(hend) = header_end {
+            if raw.len() >= hend + content_length {
+                break;
+            }
+        }
+        if raw.len() > 64 * 1024 {
+            break;
+        }
+    }
+
+    if raw.is_empty() {
+        return Ok((String::new(), String::new(), String::new()));
+    }
+
+    let hend = header_end.unwrap_or(raw.len());
+    let hdr_str = String::from_utf8_lossy(&raw[..hend]);
+    let first_line = hdr_str.lines().next().unwrap_or("");
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("GET").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
+
+    let body_end = (hend + content_length).min(raw.len());
+    let body = if hend < raw.len() {
+        String::from_utf8_lossy(&raw[hend..body_end])
+            .trim()
+            .to_string()
+    } else {
+        String::new()
+    };
+
+    Ok((method, path, body))
+}
+
 fn handle_client(mut stream: TcpStream) -> Result<()> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let mut buf = [0u8; 4096];
-    let n = stream.read(&mut buf)?;
-    if n == 0 {
+    let (method, path, body) = read_http_request(&mut stream)?;
+    if method.is_empty() {
         return Ok(());
     }
 
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let first_line = req.lines().next().unwrap_or("");
-    let mut parts = first_line.split_whitespace();
-    let method = parts.next().unwrap_or("GET");
-    let path = parts.next().unwrap_or("/");
-    let body = req.split("\r\n\r\n").nth(1).unwrap_or("").trim();
-
-    match (method, path) {
+    match (method.as_str(), path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
             respond(&mut stream, "200 OK", "text/html; charset=utf-8", UI_HTML)?;
         }
@@ -254,7 +315,7 @@ fn handle_client(mut stream: TcpStream) -> Result<()> {
             respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?;
         }
         ("POST", "/api/browse-folder") => {
-            let init = parse_form_param(body, "dir").unwrap_or_default();
+            let init = parse_form_param(&body, "dir").unwrap_or_default();
             match browse_folder_dialog(&init) {
                 Ok(Some(path)) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", &path)?,
                 Ok(None) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "")?,
@@ -267,7 +328,7 @@ fn handle_client(mut stream: TcpStream) -> Result<()> {
             }
         }
         ("POST", "/api/install") => {
-            let custom_dir = parse_form_param(body, "dir");
+            let custom_dir = parse_form_param(&body, "dir");
             match launch_install_elevated(custom_dir.as_deref()) {
                 Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
                 Err(e) => respond(
@@ -565,5 +626,6 @@ fn respond_bytes(
     stream.write_all(header.as_bytes())?;
     stream.write_all(body)?;
     stream.flush()?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
     Ok(())
 }

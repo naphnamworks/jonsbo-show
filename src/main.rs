@@ -25,9 +25,9 @@ fn attach_parent_console() {
     }
 }
 
-fn extract_dir_arg(args: &[String]) -> Option<String> {
+fn extract_flag_arg(args: &[String], flag: &str) -> Option<String> {
     for i in 0..args.len() {
-        if args[i] == "--dir" {
+        if args[i] == flag {
             if let Some(val) = args.get(i + 1) {
                 return Some(val.clone());
             }
@@ -80,12 +80,13 @@ fn main() -> Result<()> {
             return widget::run_widget();
         }
         "--install" => {
-            let custom_dir = extract_dir_arg(&args);
+            let custom_dir = extract_flag_arg(&args, "--dir");
             return installer::launch_install_elevated(custom_dir.as_deref());
         }
         "--install-elevated" => {
-            let custom_dir = extract_dir_arg(&args);
-            return installer::run_install_elevated(custom_dir.as_deref());
+            let custom_dir = extract_flag_arg(&args, "--dir");
+            let caller_pid = extract_flag_arg(&args, "--caller-pid").and_then(|s| s.parse().ok());
+            return installer::run_install_elevated(custom_dir.as_deref(), caller_pid);
         }
         "--uninstall" => {
             return installer::launch_elevated("--uninstall-elevated", false);
