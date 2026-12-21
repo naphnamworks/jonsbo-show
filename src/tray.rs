@@ -15,15 +15,16 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-    DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, LoadIconW,
-    LoadImageW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, GetSystemMetrics,
+    LoadIconW, LoadImageW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, HICON, IDI_APPLICATION,
     IMAGE_ICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED,
-    MSG, TPM_LEFTALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    MSG, SM_CXSMICON, SM_CYSMICON, TPM_LEFTALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND,
+    WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
 };
 
 use crate::config::{status_path, AppConfig, TempUnit};
+use crate::installer::resolve_runtime_exe;
 use crate::widget;
 
 const TRAY_CLASS: &str = "NAPHAIOshowTray";
@@ -63,7 +64,7 @@ pub fn launch_tray() -> Result<()> {
     if is_tray_running() {
         return Ok(());
     }
-    let exe = std::env::current_exe().context("Cannot locate executable")?;
+    let exe = resolve_runtime_exe()?;
     Command::new(exe)
         .arg("--tray")
         .creation_flags(CREATE_NO_WINDOW)
@@ -132,13 +133,15 @@ pub fn run_tray() -> Result<()> {
             bail!("Failed to create hidden tray window");
         }
 
-        // Load our embedded custom ARGB infinity-mirror icon (Resource ID = 1)
+        // Load our embedded custom ARGB infinity-mirror icon at exact Windows DPI small-icon size
+        let icon_w = GetSystemMetrics(SM_CXSMICON).max(16);
+        let icon_h = GetSystemMetrics(SM_CYSMICON).max(16);
         let mut hicon = LoadImageW(
             hinst,
             1usize as *const u16,
             IMAGE_ICON,
-            32,
-            32,
+            icon_w,
+            icon_h,
             LR_DEFAULTCOLOR,
         ) as HICON;
         if hicon.is_null() {
@@ -351,9 +354,8 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 }
 
 fn open_control_panel() {
-    let exe = match std::env::current_exe() {
-        Ok(p) => p,
-        Err(_) => return,
+    let Ok(exe) = resolve_runtime_exe() else {
+        return;
     };
     let _ = Command::new(exe)
         .arg("--ui")

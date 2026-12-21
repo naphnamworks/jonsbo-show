@@ -11,9 +11,9 @@
 ## Cách cài đặt (Chỉ 2 bước, không cần giải nén)
 
 1. Tải đúng 1 file **`NAPH-AIOshow.exe`** tại mục **[Releases](https://github.com/naphnamworks/jonsbo-show/releases)**.
-2. **Bấm đúp `NAPH-AIOshow.exe`** → trên giao diện hiện ra, bấm nút xanh **「Cài đặt & Tự chạy cùng Windows」** → bấm **Yes** (chỉ 1 lần duy nhất).
+2. **Bấm đúp `NAPH-AIOshow.exe`** → tùy chọn **Thư mục lưu file** (mặc định `C:\Program Files\NAPH-AIOshow`, có nút *Chọn thư mục...*) → bấm nút xanh **「Cài đặt & Tự chạy cùng Windows」** → bấm **Yes** (chỉ 1 lần duy nhất).
 
-Xong! App sẽ tự cài driver **PawnIO** (an toàn với Riot Vanguard), tự đăng ký **Windows Service** chạy ngầm từ lúc mở máy (không bao giờ hiện popup bấm OK nữa) và tạo biểu tượng **NAPH-AIOshow** ở Start Menu.
+Xong! App sẽ tự cài driver **PawnIO** (an toàn với Riot Vanguard), tự đăng ký **Windows Service** chạy ngầm từ lúc mở máy (không bao giờ hiện popup bấm OK nữa), tự bật **Icon khay hệ thống (System Tray)** và tạo biểu tượng **NAPH-AIOshow** ở Start Menu.
 
 > **Muốn đổi °C/°F, bật Widget màn hình hoặc gỡ cài đặt:** Mở **NAPH-AIOshow** từ Start Menu (hoặc gỡ trực tiếp trong *Windows Settings → Apps*). Đóng tab giao diện bất cứ lúc nào, Service vẫn tự chạy ngầm.
 

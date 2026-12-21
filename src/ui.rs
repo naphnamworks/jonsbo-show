@@ -11,7 +11,9 @@ use anyhow::{Context, Result};
 
 use crate::config::{json_escape, status_path, AppConfig, TempUnit};
 use crate::hid_display::{DisplayFrame, HidPanel};
-use crate::installer::{launch_elevated, probe_service_state};
+use crate::installer::{
+    browse_folder_dialog, launch_elevated, launch_install_elevated, probe_service_state,
+};
 use crate::sensors::{detect_cpu_identity, NvidiaGpuReader, SystemMetrics};
 use crate::tray;
 use crate::widget;
@@ -109,15 +111,31 @@ fn handle_client(mut stream: TcpStream, stop: &AtomicBool) -> Result<()> {
             tray::close_tray();
             respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "OK")?;
         }
-        ("POST", "/api/install") => match launch_elevated("--install-elevated", false) {
-            Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
-            Err(e) => respond(
-                &mut stream,
-                "500 Internal Server Error",
-                "text/plain; charset=utf-8",
-                &format!("{:#}", e),
-            )?,
-        },
+        ("POST", "/api/browse-folder") => {
+            let init = parse_form_param(body, "dir").unwrap_or_default();
+            match browse_folder_dialog(&init) {
+                Ok(Some(path)) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", &path)?,
+                Ok(None) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "")?,
+                Err(e) => respond(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    "text/plain; charset=utf-8",
+                    &format!("{:#}", e),
+                )?,
+            }
+        }
+        ("POST", "/api/install") => {
+            let custom_dir = parse_form_param(body, "dir");
+            match launch_install_elevated(custom_dir.as_deref()) {
+                Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
+                Err(e) => respond(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    "text/plain; charset=utf-8",
+                    &format!("{:#}", e),
+                )?,
+            }
+        }
         ("POST", "/api/uninstall") => match launch_elevated("--uninstall-elevated", false) {
             Ok(()) => respond(&mut stream, "200 OK", "text/plain; charset=utf-8", "STARTED")?,
             Err(e) => respond(
@@ -241,6 +259,8 @@ fn build_combined_status_json() -> String {
 
     let svc_fields = format!(
         concat!(
+            "  \"ui_version\": \"{}\",\n",
+            "  \"install_dir\": \"{}\",\n",
             "  \"service_installed\": {},\n",
             "  \"service_running\": {},\n",
             "  \"pawnio_installed\": {},\n",
@@ -252,6 +272,8 @@ fn build_combined_status_json() -> String {
             "  \"widget_compact\": {},\n",
             "  \"widget_opacity\": {}"
         ),
+        env!("CARGO_PKG_VERSION"),
+        json_escape(&svc.install_dir),
         svc.service_installed,
         svc.service_running,
         svc.pawnio_installed,
@@ -335,6 +357,47 @@ fn build_combined_status_json() -> String {
         cfg.interval_ms,
         svc_fields
     )
+}
+
+fn parse_form_param(body: &str, key: &str) -> Option<String> {
+    for pair in body.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(url_decode(v));
+            }
+        }
+    }
+    None
+}
+
+fn url_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                    if let Ok(val) = u8::from_str_radix(hex, 16) {
+                        out.push(val);
+                        i += 3;
+                        continue;
+                    }
+                }
+                out.push(b'%');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
 }
 
 fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) -> Result<()> {

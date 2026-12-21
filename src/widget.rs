@@ -34,7 +34,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::config::{status_path, AppConfig, TempUnit};
-use crate::installer::INSTALL_EXE;
+use crate::installer::{installed_exe_path, resolve_runtime_exe};
 use crate::sensors::{NvidiaGpuReader, SystemMetrics};
 
 const WIDGET_CLASS: &str = "NAPHAIOshowWidget";
@@ -98,7 +98,7 @@ pub fn launch_widget() -> Result<()> {
     if is_widget_running() {
         return Ok(());
     }
-    let exe = std::env::current_exe().context("Cannot locate executable")?;
+    let exe = resolve_runtime_exe()?;
     Command::new(exe)
         .arg("--widget")
         .creation_flags(CREATE_NO_WINDOW)
@@ -128,8 +128,9 @@ pub fn is_widget_autostart() -> bool {
 
 pub fn set_widget_autostart(enabled: bool) -> Result<()> {
     if enabled {
-        let exe = if std::path::Path::new(INSTALL_EXE).exists() {
-            INSTALL_EXE.to_string()
+        let inst = installed_exe_path();
+        let exe = if inst.exists() {
+            inst.to_string_lossy().to_string()
         } else {
             std::env::current_exe()?
                 .to_string_lossy()
@@ -498,7 +499,7 @@ unsafe fn handle_menu_command(hwnd: HWND, cmd: usize) {
             InvalidateRect(hwnd, ptr::null(), 0);
         }
         CMD_OPEN_UI => {
-            if let Ok(exe) = std::env::current_exe() {
+            if let Ok(exe) = resolve_runtime_exe() {
                 let _ = Command::new(exe)
                     .arg("--ui")
                     .creation_flags(CREATE_NO_WINDOW)

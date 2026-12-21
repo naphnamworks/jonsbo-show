@@ -25,6 +25,17 @@ fn attach_parent_console() {
     }
 }
 
+fn extract_dir_arg(args: &[String]) -> Option<String> {
+    for i in 0..args.len() {
+        if args[i] == "--dir" {
+            if let Some(val) = args.get(i + 1) {
+                return Some(val.clone());
+            }
+        }
+    }
+    None
+}
+
 fn print_usage() {
     println!(
         "NAPH-AIOshow v{} — Single-file Jonsbo Digital Display Service & Control Panel",
@@ -36,8 +47,8 @@ fn print_usage() {
     println!("  NAPH-AIOshow.exe --tray         Run the Windows System Tray icon");
     println!("  NAPH-AIOshow.exe --widget       Open the floating Desktop Widget");
     println!("  NAPH-AIOshow.exe --service      Run as Windows Service (invoked by Windows SCM)");
-    println!("  NAPH-AIOshow.exe --install      Install PawnIO + Windows Service (prompts UAC)");
-    println!("  NAPH-AIOshow.exe --uninstall    Uninstall Windows Service & files (prompts UAC)");
+    println!("  NAPH-AIOshow.exe --install [--dir <path>]  Install PawnIO + Windows Service (prompts UAC)");
+    println!("  NAPH-AIOshow.exe --uninstall               Uninstall Windows Service & files (prompts UAC)");
     println!("  NAPH-AIOshow.exe --console      Run live sensor -> LED loop in terminal");
     println!("  NAPH-AIOshow.exe --probe        Inspect Jonsbo HID panel, CPU (AMD/Intel), and GPU");
     println!("  NAPH-AIOshow.exe --test <0..99> Send a fixed temperature number to the LED display");
@@ -69,10 +80,12 @@ fn main() -> Result<()> {
             return widget::run_widget();
         }
         "--install" => {
-            return installer::launch_elevated("--install-elevated", false);
+            let custom_dir = extract_dir_arg(&args);
+            return installer::launch_install_elevated(custom_dir.as_deref());
         }
         "--install-elevated" => {
-            return installer::run_install_elevated();
+            let custom_dir = extract_dir_arg(&args);
+            return installer::run_install_elevated(custom_dir.as_deref());
         }
         "--uninstall" => {
             return installer::launch_elevated("--uninstall-elevated", false);

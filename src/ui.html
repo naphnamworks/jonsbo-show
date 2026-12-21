@@ -54,11 +54,25 @@
       background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(34,197,94,0.10));
       border: 1px solid rgba(56,189,248,0.4);
       border-radius: 16px; padding: 18px 20px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .install-banner.warn {
+      background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(56,189,248,0.08));
+      border-color: rgba(245,158,11,0.45);
     }
     .install-banner.hidden { display: none; }
     .install-banner h2 { font-size: 15px; font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
-    .install-banner p { font-size: 12px; color: var(--muted); max-width: 560px; }
+    .install-banner p { font-size: 12px; color: var(--muted); }
+    .path-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%;
+    }
+    .path-input {
+      flex: 1; min-width: 220px;
+      background: var(--card2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 11px; font-size: 12px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .path-input:focus { outline: none; border-color: var(--primary); }
 
     .grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
     @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
@@ -139,22 +153,29 @@
       <div class="brand">
         <img src="/logo.png" alt="NAPH-AIOshow" class="logo-img" />
         <div>
-          <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.1.1</span></div>
+          <div class="title">NAPH-AIOshow <span id="verTag" class="sub mono">v1.2.0</span></div>
           <div class="sub">1 file duy nhất bằng Rust · Tự nhận diện AMD/Intel &amp; màn hình số Jonsbo</div>
         </div>
       </div>
       <div id="statusPill" class="pill"><span class="dot warn"></span><span>Đang kiểm tra...</span></div>
     </header>
 
-    <!-- One-Click Setup Banner (shown automatically if service is not installed/running) -->
+    <!-- One-Click Setup / Upgrade Banner -->
     <section id="installBanner" class="install-banner hidden">
-      <div>
-        <h2>Cài đặt chạy ngầm cùng Windows (1 click duy nhất)</h2>
-        <p id="installDesc">
-          Tự động cài driver PawnIO (an toàn Riot Vanguard), đăng ký Windows Service chạy ngay lúc mở máy và tạo lối tắt Start Menu — không bao giờ hỏi bấm OK nữa.
-        </p>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <h2 id="installTitle">Cài đặt chạy ngầm cùng Windows (1 click duy nhất)</h2>
+          <p id="installDesc">
+            Tự động cài driver PawnIO (an toàn Riot Vanguard), đăng ký Windows Service chạy ngay lúc mở máy, bật Icon khay hệ thống và tạo lối tắt Start Menu.
+          </p>
+        </div>
+        <button id="installBtn" class="btn success" onclick="runInstall()">Cài đặt &amp; Tự chạy cùng Windows</button>
       </div>
-      <button id="installBtn" class="btn success" onclick="runInstall()">Cài đặt &amp; Tự chạy cùng Windows</button>
+      <div class="path-row">
+        <span class="sub" style="white-space:nowrap;">Thư mục lưu file:</span>
+        <input id="bannerDirInput" type="text" class="path-input" value="C:\Program Files\NAPH-AIOshow" oninput="syncDirInputs(this.value)" placeholder="C:\Program Files\NAPH-AIOshow" />
+        <button class="btn" onclick="browseFolder()">Chọn thư mục...</button>
+      </div>
     </section>
 
     <div class="grid">
@@ -293,6 +314,17 @@
           </div>
         </div>
 
+        <div class="row" style="flex-direction:column; align-items:stretch; gap:8px;">
+          <div>
+            <div class="row-title">Thư mục cài đặt</div>
+            <div class="row-desc">Nên chọn ổ cứng nội bộ (C:\, D:\...) để Windows Service khởi động được ngay từ lúc mở máy</div>
+          </div>
+          <div class="path-row">
+            <input id="settingsDirInput" type="text" class="path-input" value="C:\Program Files\NAPH-AIOshow" oninput="syncDirInputs(this.value)" />
+            <button class="btn" onclick="browseFolder()">Chọn thư mục...</button>
+          </div>
+        </div>
+
         <div class="actions">
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn primary" onclick="sendTest(68)">Test gửi 68°</button>
@@ -330,7 +362,18 @@
     let trayRunning = false;
     let widgetRunning = false;
     let widgetAutostart = false;
+    let dirTouched = false;
     let lastInstallMsg = '';
+
+    function syncDirInputs(val) {
+      dirTouched = true;
+      document.getElementById('bannerDirInput').value = val;
+      document.getElementById('settingsDirInput').value = val;
+    }
+
+    function getSelectedDir() {
+      return (document.getElementById('settingsDirInput').value || '').trim();
+    }
 
     function renderDigit(id, ch) {
       const active = new Set(DMAP[ch] || []);
@@ -352,18 +395,32 @@
       try {
         const res = await fetch('/api/status');
         const d = await res.json();
-        if (d.version) document.getElementById('verTag').textContent = 'v' + d.version;
+        const uiVer = d.ui_version || '1.2.0';
+        const svcVer = d.version || uiVer;
+        const needsUpgrade = d.service_running && d.version && d.version !== uiVer;
+        document.getElementById('verTag').textContent = needsUpgrade
+          ? `v${uiVer} (Service đang ở v${svcVer})`
+          : `v${uiVer}`;
+
+        if (d.install_dir && !dirTouched) {
+          document.getElementById('bannerDirInput').value = d.install_dir;
+          document.getElementById('settingsDirInput').value = d.install_dir;
+        }
 
         const nowSec = Math.floor(Date.now() / 1000);
         const fresh = d.service_running && d.updated_unix && (nowSec - d.updated_unix <= 6);
         const pill = document.getElementById('statusPill');
 
         const banner = document.getElementById('installBanner');
+        const installTitle = document.getElementById('installTitle');
+        const installDesc = document.getElementById('installDesc');
+        const installBtn = document.getElementById('installBtn');
         const uninstallBtn = document.getElementById('uninstallBtn');
         const reinstallBtn = document.getElementById('reinstallBtn');
 
-        if (d.service_running) {
+        if (d.service_running && !needsUpgrade) {
           banner.classList.add('hidden');
+          banner.classList.remove('warn');
           uninstallBtn.style.display = 'inline-block';
           reinstallBtn.style.display = 'inline-block';
           if (d.last_error) {
@@ -371,8 +428,21 @@
           } else {
             pill.innerHTML = '<span class="dot"></span><span>Service đang chạy · Ổn định</span>';
           }
+        } else if (needsUpgrade) {
+          banner.classList.remove('hidden');
+          banner.classList.add('warn');
+          installTitle.textContent = `Cập nhật Service từ v${svcVer} lên v${uiVer}`;
+          installDesc.textContent = 'Phiên bản Service đang chạy cũ hơn file vừa mở. Bấm nút bên phải để nâng cấp Service, Icon khay và đường dẫn cài đặt (nếu muốn đổi).';
+          installBtn.textContent = `Cập nhật lên v${uiVer}`;
+          uninstallBtn.style.display = 'inline-block';
+          reinstallBtn.style.display = 'inline-block';
+          pill.innerHTML = `<span class="dot warn"></span><span>Service đang chạy bản cũ (v${svcVer})</span>`;
         } else {
           banner.classList.remove('hidden');
+          banner.classList.remove('warn');
+          installTitle.textContent = 'Cài đặt chạy ngầm cùng Windows (1 click duy nhất)';
+          installDesc.textContent = 'Tự động cài driver PawnIO (an toàn Riot Vanguard), đăng ký Windows Service chạy ngay lúc mở máy, bật Icon khay hệ thống và tạo lối tắt Start Menu.';
+          installBtn.textContent = 'Cài đặt & Tự chạy cùng Windows';
           uninstallBtn.style.display = d.service_installed ? 'inline-block' : 'none';
           reinstallBtn.style.display = 'none';
           pill.innerHTML = '<span class="dot warn"></span><span>Chưa cài Service chạy ngầm</span>';
@@ -452,13 +522,37 @@
       } catch (e) {}
     }
 
-    async function runInstall() {
-      showToast('Hãy bấm Yes ở hộp thoại Windows UAC để cài đặt Service...', '');
+    async function browseFolder() {
+      const cur = getSelectedDir();
+      showToast('Đang mở hộp thoại chọn thư mục Windows...', '');
       try {
-        const res = await fetch('/api/install', { method: 'POST' });
+        const res = await fetch('/api/browse-folder', {
+          method: 'POST',
+          body: 'dir=' + encodeURIComponent(cur)
+        });
+        const chosen = (await res.text()).trim();
+        if (!res.ok) throw new Error(chosen);
+        if (chosen) {
+          syncDirInputs(chosen);
+          showToast('Đã chọn thư mục: ' + chosen, 'ok');
+        }
+      } catch (e) {
+        showToast('Không mở được hộp thoại chọn thư mục: ' + e.message, 'err');
+      }
+    }
+
+    async function runInstall() {
+      const dir = getSelectedDir();
+      showToast('Hãy bấm Yes ở hộp thoại Windows UAC để cài đặt vào ' + (dir || 'Program Files') + '...', '');
+      try {
+        const res = await fetch('/api/install', {
+          method: 'POST',
+          body: 'dir=' + encodeURIComponent(dir)
+        });
         const text = await res.text();
         if (!res.ok) throw new Error(text);
-        showToast('Đang tiến hành cài đặt tự động (PawnIO + Windows Service)...', '');
+        dirTouched = false;
+        showToast('Đang tiến hành cài đặt tự động (PawnIO + Windows Service + Icon khay)...', '');
       } catch (e) {
         showToast('Không thể cài đặt: ' + e.message, 'err');
       }
